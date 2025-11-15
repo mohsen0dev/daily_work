@@ -25,12 +25,6 @@ class PermissionService extends GetxService {
     }
   }
 
-  /// بررسی می‌کند که آیا برنامه نیاز به درخواست دسترسی Legacy Storage دارد (API < 33).
-  bool get _needsLegacyStoragePermission {
-    // این متد دیگر در requestStoragePermissions استفاده نمی‌شود اما برای سازگاری حفظ می‌شود.
-    return Platform.isAndroid && (_androidSdkInt != null && _androidSdkInt! < 33);
-  }
-
   /// درخواست دسترسی‌های ذخیره‌سازی مورد نیاز بر اساس نسخه اندروید.
   /// برمی‌گرداند true در صورت موفقیت یا عدم نیاز به دسترسی.
   Future<bool> requestStoragePermissions() async {
@@ -73,7 +67,10 @@ class PermissionService extends GetxService {
               // هدایت کاربر به تنظیمات برنامه برای اعطای دسترسی دائم
               openAppSettings();
             },
-            child: const Text('تنظیمات', style: TextStyle(color: Colors.yellowAccent)),
+            child: const Text(
+              'تنظیمات',
+              style: TextStyle(color: Colors.yellowAccent),
+            ),
           ),
         );
         return false;
