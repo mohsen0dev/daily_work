@@ -73,7 +73,9 @@ class BackupRestoreService extends GetxService {
       return File('$path/backup_daily_work/$_backupFileName');
     } catch (e) {
       Get.log('خطا در بازیابی مسیر پشتیبان: $e');
-      return File('');
+      // مسیر جایگزین: دایرکتوری اسناد خود برنامه (همیشه در دسترس است)
+      final dir = await getApplicationDocumentsDirectory();
+      return File('${dir.path}/backup_daily_work/$_backupFileName');
     }
   }
 
@@ -183,14 +185,13 @@ class BackupRestoreService extends GetxService {
       return;
     }
 
-    final file = await _localFile;
-    if (!await file.exists()) {
-      notficationError(message: 'فایل پشتیبان در مسیر ${file.path} یافت نشد');
-      Get.log('فایل پشتیبان در مسیر ${file.path} یافت نشد');
-      return;
-    }
-
     try {
+      final file = await _localFile;
+      if (!await file.exists()) {
+        notficationError(message: 'فایل پشتیبان در مسیر ${file.path} یافت نشد');
+        Get.log('فایل پشتیبان در مسیر ${file.path} یافت نشد');
+        return;
+      }
       final String jsonContents = await file.readAsString();
       final dynamic jsonResponse = json.decode(jsonContents);
       final int version = (jsonResponse is Map && jsonResponse['version'] is int)
@@ -240,13 +241,7 @@ class BackupRestoreService extends GetxService {
 
         final Map<String, dynamic> s = payload['settings'] as Map<String, dynamic>;
         // تنها یک آیتم تنظیمات سینگلتون را بازسازی می‌کنیم
-        final settingsModel = SettingsModel(
-          isDaily: s['isDaily'] == true,
-          dailyWage: s['dailyWage'] as int? ?? 0,
-          hourlyWage: s['hourlyWage'] as int? ?? 0,
-          isDarkMode: s['isDarkMode'] == true,
-          defaultEmployerId: s['defaultEmployerId'] as int?,
-        );
+        final settingsModel = SettingsModel.fromJson(s);
         await box.put(SettingsController.settingsKey, settingsModel);
       }
     } catch (e) {
@@ -306,14 +301,7 @@ class BackupRestoreService extends GetxService {
         await box.clear();
         for (final w in (payload['workdays'] as List)) {
           if (w is Map<String, dynamic>) {
-            final WorkDayModel workday = WorkDayModel(
-              jalaliDate: (w['jalaliDate'] ?? '').toString(),
-              employerId: w['employerId'] as int?,
-              worked: w['worked'] == true,
-              hours: (w['hours'] as num?)?.toDouble() ?? 0.0,
-              description: w['description'],
-              wage: w['wage'] as int?,
-            );
+            final WorkDayModel workday = WorkDayModel.fromJson(w);
             // **تغییر اعمال شده:** استفاده از put با کلید رشته‌ای تاریخ جلالی
             final String key = JalaliUtils.formatFromJalali(JalaliUtils.parseJalali(workday.jalaliDate));
             await box.put(key, workday);

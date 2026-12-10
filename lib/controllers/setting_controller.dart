@@ -61,6 +61,23 @@ class SettingsController extends GetxController {
   /// (فعلاً در UI صفحه تنظیمات نمایش داده نمی‌شود.)
   final Rx<TextEditingController> hourlyCtrl = Rx<TextEditingController>(TextEditingController());
 
+  /// نرخ‌های مستقل شیفت‌ها و اضافه‌کار (Every rate editable in settings).
+  final RxInt nightWage = 0.obs;
+  final RxInt halfDayWage = 0.obs;
+  final RxInt overtimeHourlyRate = 0.obs;
+
+  /// ساعت استاندارد هر شیفت.
+  final RxDouble fullDayHours = 8.0.obs;
+  final RxDouble halfDayHours = 4.0.obs;
+  final RxDouble nightHours = 8.0.obs;
+
+  final TextEditingController nightCtrl = TextEditingController();
+  final TextEditingController halfCtrl = TextEditingController();
+  final TextEditingController overtimeRateCtrl = TextEditingController();
+  final TextEditingController fullHoursCtrl = TextEditingController();
+  final TextEditingController halfHoursCtrl = TextEditingController();
+  final TextEditingController nightHoursCtrl = TextEditingController();
+
   // متغیری برای نگهداری لیسنر، تا در onClose بتوان آن را dispose کرد
   late final Worker _settingsChangeListener;
 
@@ -105,7 +122,30 @@ class SettingsController extends GetxController {
     // به‌روزرسانی متن کنترلرها با مقدار اولیه
     dailyCtrl.text = dailyWage.value.toPriceString();
     hourlyCtrl.value.text = hourlyWage.value.toPriceString();
+    _loadShiftSettings(s);
   }
+
+  /// پر کردن کنترلرهای نرخ شیفت و ساعت‌های استاندارد.
+  void _loadShiftSettings(SettingsModel s) {
+    nightWage.value = s.nightWage ?? s.dailyWage;
+    halfDayWage.value = s.halfDayWage ?? (s.dailyWage / 2).round();
+    overtimeHourlyRate.value = s.resolvedOvertimeHourlyRate;
+    fullDayHours.value = s.fullDayHours ?? 8;
+    halfDayHours.value = s.halfDayHours ?? 4;
+    nightHours.value = s.nightHours ?? 8;
+
+    nightCtrl.text = nightWage.value.toPriceString();
+    halfCtrl.text = halfDayWage.value.toPriceString();
+    overtimeRateCtrl.text = overtimeHourlyRate.value.toPriceString();
+    fullHoursCtrl.text = _formatHours(fullDayHours.value);
+    halfHoursCtrl.text = _formatHours(halfDayHours.value);
+    nightHoursCtrl.text = _formatHours(nightHours.value);
+  }
+
+  String _formatHours(double v) => v == v.roundToDouble() ? v.toInt().toString() : v.toString();
+
+  double _parseHoursText(String text) =>
+      double.tryParse(text.trim().replaceAll('٫', '.')) ?? 0;
 
   void _refreshSettings() {
     final SettingsModel? latestSettings = _settingsBox.get(settingsKey);
@@ -136,6 +176,12 @@ class SettingsController extends GetxController {
       hourlyWage: hourly,
       defaultEmployerId: selectedEmployerId.value, // استفاده از مقدار قابل مشاهده selectedEmployerId
       isDarkMode: settings.value.isDarkMode, // وضعیت تم را از کنترلر اصلی تم می‌خوانیم
+      nightWage: int.tryParse(nightCtrl.text.trim().replaceAll(',', '')) ?? daily,
+      halfDayWage: int.tryParse(halfCtrl.text.trim().replaceAll(',', '')) ?? (daily / 2).round(),
+      overtimeHourlyRate: int.tryParse(overtimeRateCtrl.text.trim().replaceAll(',', '')),
+      fullDayHours: _parseHoursText(fullHoursCtrl.text),
+      halfDayHours: _parseHoursText(halfHoursCtrl.text),
+      nightHours: _parseHoursText(nightHoursCtrl.text),
     );
 
     await saveSettings(newSettings); // ذخیره تنظیمات از طریق کنترلر اصلی

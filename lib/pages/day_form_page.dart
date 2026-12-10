@@ -6,7 +6,10 @@ import 'package:persian_datetime_picker/persian_datetime_picker.dart' as sh;
 import '../controllers/setting_controller.dart';
 import '../controllers/workdays_controller.dart';
 import '../controllers/employers_controller.dart';
+import '../models/settings.dart';
 import '../models/work_day.dart';
+import '../models/work_type.dart';
+import '../services/wage_calculator.dart';
 import '../utils/formater.dart';
 import '../utils/price_format.dart';
 
@@ -25,13 +28,23 @@ class _DayFormPageState extends State<DayFormPage> {
   final SettingsController settingCtrl = Get.find<SettingsController>();
   String? _employerErrorText;
   String? _wageErrorText;
+  String? _overtimeHoursErrorText;
+  String? _overtimeWageErrorText;
   late WorkDayModel? existingWorkDay;
   int? selectedEmployerId;
   bool worked = false;
-  double hours = 8.0;
-  String workType = 'full'; // 'full' = یک روز, 'half' = نصف روز
+  WorkType workType = WorkType.full;
+  bool hasOvertime = false;
+
+  /// اگر کاربر مبلغ اضافه‌کار را دستی عوض کرده باشد، دیگر خودکار بازنویسی نمی‌شود.
+  bool _overtimeWageTouched = false;
+
   final TextEditingController wageTextController = TextEditingController();
+  final TextEditingController overtimeHoursController = TextEditingController();
+  final TextEditingController overtimeWageController = TextEditingController();
   final TextEditingController descriptionController = TextEditingController();
+
+  SettingsModel get settings => settingCtrl.settings.value;
 
   @override
   void initState() {
@@ -40,20 +53,60 @@ class _DayFormPageState extends State<DayFormPage> {
     if (existingWorkDay != null) {
       selectedEmployerId = existingWorkDay!.employerId;
       worked = existingWorkDay!.worked;
-      hours = existingWorkDay!.hours;
-      workType = hours == 8.0 ? 'full' : 'half';
-      descriptionController.text = existingWorkDay!.description ?? '';
-      wageTextController.text = existingWorkDay!.wage != null
-          ? existingWorkDay!.wage!.toString().toPriceString()
-          : '';
-    } else {
-      selectedEmployerId = settingCtrl.settings.value.defaultEmployerId;
-      if (settingCtrl.settings.value.dailyWage != 0) {
-        wageTextController.text = settingCtrl.settings.value.dailyWage.toPriceString();
-      } else {
-        wageTextController.text = '1000000'.toPriceString();
+      workType = existingWorkDay!.type;
+      hasOvertime = existingWorkDay!.hasOvertime;
+      if (existingWorkDay!.hasOvertime) {
+        overtimeHoursController.text = _formatHours(existingWorkDay!.overtimeHours ?? 0);
+        overtimeWageController.text = (existingWorkDay!.resolvedOvertimeWage).toPriceString();
+        _overtimeWageTouched = existingWorkDay!.overtimeWage != null;
       }
+      descriptionController.text = existingWorkDay!.description ?? '';
+      final storedShift = existingWorkDay!.wage != null
+          ? existingWorkDay!.resolvedShiftWage
+          : null;
+      wageTextController.text = (storedShift ?? settings.wageFor(workType)).toPriceString();
+    } else {
+      selectedEmployerId = settings.defaultEmployerId;
+      final defaultWage = settings.wageFor(workType);
+      wageTextController.text = defaultWage > 0 ? defaultWage.toPriceString() : '';
     }
+  }
+
+  String _formatHours(double value) =>
+      value == value.roundToDouble() ? value.toInt().toString() : value.toString();
+
+  int _parseNumber(String text) =>
+      int.tryParse(text.replaceAll(',', '').replaceAll('٬', '').trim()) ?? 0;
+
+  double _parseHours(String text) =>
+      double.tryParse(text.replaceAll(',', '').trim().replaceAll('٫', '.')) ?? 0;
+
+  /// وقتی نوع شیفت عوض می‌شود، مبلغ شیفت با نرخ همان شیفت از تنظیمات پر می‌شود.
+  void _onWorkTypeChanged(WorkType type) {
+    setState(() {
+      workType = type;
+      wageTextController.text = settings.wageFor(type).toPriceString();
+      _wageErrorText = null;
+      if (hasOvertime) {
+        _syncOvertimeWage();
+      }
+    });
+  }
+
+  void _onOvertimeHoursChanged(String _) {
+    if (!_overtimeWageTouched) {
+      _syncOvertimeWage(notify: false);
+    }
+    setState(() {
+      _overtimeHoursErrorText = null;
+    });
+  }
+
+  void _syncOvertimeWage({bool notify = true}) {
+    final hours = _parseHours(overtimeHoursController.text);
+    final computed = WageCalculator.overtimeWageFor(settings, hours);
+    overtimeWageController.text = computed.toPriceString();
+    if (notify) setState(() {});
   }
 
   @override
@@ -86,7 +139,7 @@ class _DayFormPageState extends State<DayFormPage> {
       ),
       floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,
       body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 100),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -192,28 +245,16 @@ class _DayFormPageState extends State<DayFormPage> {
                                   const SizedBox(height: 16),
                                   const Row(
                                     children: [
-                                      Icon(Icons.access_time, color: Colors.purple, size: 22),
+                                      Icon(Icons.schedule, color: Colors.purple, size: 22),
                                       SizedBox(width: 8),
-                                      Text('ساعت کاری', style: TextStyle(fontWeight: FontWeight.bold)),
+                                      Text('نوع شیفت', style: TextStyle(fontWeight: FontWeight.bold)),
                                     ],
                                   ),
-                                  const SizedBox(height: 8),
-                                  DropdownButtonFormField<String>(
-                                    initialValue: workType,
-                                    decoration: const InputDecoration(
-                                      labelText: 'ساعت کاری',
-                                      border: OutlineInputBorder(),
-                                    ),
-                                    items: const [
-                                      DropdownMenuItem(value: 'full', child: Text('یک روز')),
-                                      DropdownMenuItem(value: 'half', child: Text('نصف روز')),
-                                    ],
-                                    onChanged: (value) {
-                                      setState(() {
-                                        workType = value ?? 'full';
-                                        hours = workType == 'full' ? 8.0 : 4.0;
-                                      });
-                                    },
+                                  const SizedBox(height: 10),
+                                  _ShiftTypeSelector(
+                                    value: workType,
+                                    onChanged: _onWorkTypeChanged,
+                                    settings: settings,
                                   ),
                                   const SizedBox(height: 16),
                                   const Row(
@@ -227,7 +268,7 @@ class _DayFormPageState extends State<DayFormPage> {
                                   TextField(
                                     controller: wageTextController,
                                     decoration: InputDecoration(
-                                      labelText: 'مبلغ دستمزد (تومان)',
+                                      labelText: 'مبلغ دستمزد ${workType.label} (تومان)',
                                       border: const OutlineInputBorder(),
                                       errorText: _wageErrorText,
                                     ),
@@ -242,9 +283,78 @@ class _DayFormPageState extends State<DayFormPage> {
                                         setState(() {
                                           _wageErrorText = null;
                                         });
+                                      } else {
+                                        setState(() {});
                                       }
                                     },
                                     //
+                                  ),
+                                  const Divider(height: 32),
+                                  SwitchListTile(
+                                    contentPadding: EdgeInsets.zero,
+                                    title: const Text('اضافه‌کار داشتم'),
+                                    subtitle: Text(
+                                      'نرخ ساعتی: ${settings.resolvedOvertimeHourlyRate.toPriceString()} تومان',
+                                      style: const TextStyle(fontSize: 12),
+                                    ),
+                                    secondary: const Icon(Icons.add_alarm, color: Colors.orange),
+                                    value: hasOvertime,
+                                    activeThumbColor: Colors.orange,
+                                    onChanged: (value) {
+                                      setState(() {
+                                        hasOvertime = value;
+                                        _overtimeHoursErrorText = null;
+                                        _overtimeWageErrorText = null;
+                                        if (value && overtimeHoursController.text.isEmpty) {
+                                          overtimeHoursController.text = '1';
+                                          _overtimeWageTouched = false;
+                                        }
+                                        if (value && !_overtimeWageTouched) {
+                                          _syncOvertimeWage(notify: false);
+                                        }
+                                      });
+                                    },
+                                  ),
+                                  AnimatedSize(
+                                    duration: const Duration(milliseconds: 300),
+                                    curve: Curves.easeInOut,
+                                    child: hasOvertime
+                                        ? Padding(
+                                            padding: const EdgeInsets.only(top: 8),
+                                            child: Column(
+                                              children: [
+                                                TextField(
+                                                  controller: overtimeHoursController,
+                                                  decoration: InputDecoration(
+                                                    labelText: 'ساعت اضافه‌کار',
+                                                    helperText: 'مبلغ اضافه‌کار خودکار = ساعت × نرخ ساعتی',
+                                                    border: const OutlineInputBorder(),
+                                                    errorText: _overtimeHoursErrorText,
+                                                  ),
+                                                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                                                  onChanged: _onOvertimeHoursChanged,
+                                                ),
+                                                const SizedBox(height: 12),
+                                                TextField(
+                                                  controller: overtimeWageController,
+                                                  decoration: InputDecoration(
+                                                    labelText: 'مبلغ اضافه‌کار (تومان)',
+                                                    border: const OutlineInputBorder(),
+                                                    errorText: _overtimeWageErrorText,
+                                                  ),
+                                                  keyboardType: TextInputType.number,
+                                                  inputFormatters: [ThousandSeparatorInputFormatter()],
+                                                  onChanged: (value) {
+                                                    _overtimeWageTouched = true;
+                                                    setState(() {
+                                                      _overtimeWageErrorText = null;
+                                                    });
+                                                  },
+                                                ),
+                                              ],
+                                            ),
+                                          )
+                                        : const SizedBox.shrink(),
                                   ),
                                 ],
                               ),
@@ -256,6 +366,12 @@ class _DayFormPageState extends State<DayFormPage> {
                     )
                   : const SizedBox.shrink(),
             ),
+
+            // کارت پیش‌نمایش زنده (فقط وقتی اضافه‌کار روشن است)
+            if (worked && hasOvertime) ...[
+              _WagePreviewCard(breakdown: _currentBreakdown()),
+              const SizedBox(height: 16),
+            ],
 
             // Description
             Card(
@@ -279,30 +395,31 @@ class _DayFormPageState extends State<DayFormPage> {
               ),
             ),
             const SizedBox(height: 32),
-
-            // Save Button
-            // SizedBox(
-            //   width: double.infinity,
-            //   child: ElevatedButton(
-            //     onPressed: _saveWorkDay,
-            //     style: ElevatedButton.styleFrom(
-            //       padding: const EdgeInsets.symmetric(vertical: 16),
-            //     ),
-            //     child: Text(
-            //       existingWorkDay != null ? 'بروزرسانی' : 'ذخیره',
-            //       style: const TextStyle(fontSize: 16),
-            //     ),
-            //   ),
-            // ),
           ],
         ),
       ),
     );
   }
 
+  /// پیش‌نمایش محاسبه بر اساس مقادیر فعلی فرم (با مبالغ ویرایش‌شده توسط کاربر).
+  WageBreakdown _currentBreakdown() {
+    final wageText = wageTextController.text.trim();
+    return WageCalculator.compute(
+      settings: settings,
+      type: workType,
+      overtimeHours: _parseHours(overtimeHoursController.text),
+      shiftWageOverride: wageText.isEmpty ? null : _parseNumber(wageText),
+      overtimeWageOverride: overtimeWageController.text.trim().isEmpty
+          ? null
+          : _parseNumber(overtimeWageController.text),
+    );
+  }
+
   @override
   void dispose() {
     wageTextController.dispose();
+    overtimeHoursController.dispose();
+    overtimeWageController.dispose();
     descriptionController.dispose();
     super.dispose();
   }
@@ -312,6 +429,8 @@ class _DayFormPageState extends State<DayFormPage> {
     setState(() {
       _employerErrorText = null;
       _wageErrorText = null;
+      _overtimeHoursErrorText = null;
+      _overtimeWageErrorText = null;
     });
 
     bool isValid = true;
@@ -343,6 +462,26 @@ class _DayFormPageState extends State<DayFormPage> {
       isValid = false;
     }
 
+    // 3. اعتبارسنجی اضافه‌کار
+    final double overtimeHours = _parseHours(overtimeHoursController.text);
+    final String overtimeWageInput = overtimeWageController.text.replaceAll(',', '').trim();
+    final int? overtimeWageValue = overtimeWageInput.isEmpty ? null : int.tryParse(overtimeWageInput);
+
+    if (worked && hasOvertime) {
+      if (overtimeHours <= 0) {
+        setState(() {
+          _overtimeHoursErrorText = 'ساعت اضافه‌کار را وارد کنید';
+        });
+        isValid = false;
+      }
+      if (overtimeWageValue == null) {
+        setState(() {
+          _overtimeWageErrorText = 'مبلغ اضافه‌کار نامعتبر است';
+        });
+        isValid = false;
+      }
+    }
+
     // اگر اعتبارسنجی موفقیت آمیز نبود، از ادامه کار جلوگیری کن
     if (!isValid) {
       return;
@@ -350,14 +489,23 @@ class _DayFormPageState extends State<DayFormPage> {
 
     // اگر `worked` نباشد، `employerId` و `wage` می‌توانند null باشند یا مقدار پیش‌فرض بگیرند
     final jalaliDate = JalaliUtils.formatFromJalali(widget.selectedDate);
+    final breakdown = WageCalculator.compute(
+      settings: settings,
+      type: workType,
+      overtimeHours: hasOvertime ? overtimeHours : 0,
+      shiftWageOverride: wageValue,
+      overtimeWageOverride: hasOvertime ? overtimeWageValue : null,
+    );
     final workDay = WorkDayModel(
       jalaliDate: jalaliDate,
-      employerId: worked ? selectedEmployerId : null,
-      // اگر کار نکرده، کارفرما مهم نیست
+      employerId: worked ? selectedEmployerId : null, // اگر کار نکرده، کارفرما مهم نیست
       worked: worked,
-      hours: worked ? hours : 0,
-      wage: worked ? wageValue : null,
-      // اگر کار نکرده، دستمزد صفر یا null است
+      hours: worked ? settings.hoursFor(workType) : 0,
+      workType: workType.key,
+      overtimeHours: worked && hasOvertime ? overtimeHours : null,
+      overtimeWage: worked && hasOvertime ? breakdown.overtimeWage : null,
+      shiftWage: worked ? breakdown.shiftWage : null,
+      wage: worked ? breakdown.total : null,
       description: descriptionController.text.trim().isEmpty ? null : descriptionController.text.trim(),
     );
     workDaysController.upsertDay(workDay);
@@ -381,6 +529,135 @@ class _DayFormPageState extends State<DayFormPage> {
             style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
             child: const Text('حذف'),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+/// انتخاب سه‌گانه نوع شیفت با آیکون (یک روز / نیم‌روز / شب‌کار).
+class _ShiftTypeSelector extends StatelessWidget {
+  const _ShiftTypeSelector({
+    required this.value,
+    required this.onChanged,
+    required this.settings,
+  });
+
+  final WorkType value;
+  final ValueChanged<WorkType> onChanged;
+  final SettingsModel settings;
+
+  IconData _iconFor(WorkType type) => switch (type) {
+    WorkType.full => Icons.wb_sunny_outlined,
+    WorkType.half => Icons.brightness_4_outlined,
+    WorkType.night => Icons.dark_mode_outlined,
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return SizedBox(
+      width: double.infinity,
+      child: SegmentedButton<WorkType>(
+        showSelectedIcon: false,
+        segments: WorkType.values
+            .map(
+              (type) => ButtonSegment<WorkType>(
+                value: type,
+                icon: Icon(_iconFor(type), size: 20),
+                label: Text(type.label),
+                tooltip: '${settings.wageFor(type).toPriceString()} تومان',
+              ),
+            )
+            .toList(),
+        selected: {value},
+        onSelectionChanged: (selection) => onChanged(selection.first),
+        style: ButtonStyle(
+          visualDensity: VisualDensity.comfortable,
+          textStyle: WidgetStatePropertyAll(theme.textTheme.bodyMedium),
+        ),
+      ),
+    );
+  }
+}
+
+/// کارت پیش‌نمایش زنده دستمزد: شیفت + اضافه‌کار = جمع.
+class _WagePreviewCard extends StatelessWidget {
+  const _WagePreviewCard({required this.breakdown});
+
+  final WageBreakdown breakdown;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final rows = <Widget>[
+      _row(
+        theme,
+        label: 'دستمزد ${breakdown.type.label}',
+        value: '${breakdown.shiftWage.toPriceString()} تومان',
+      ),
+      if (breakdown.hasOvertime)
+        _row(
+          theme,
+          label:
+              'اضافه‌کار ${_hoursText(breakdown.overtimeHours)} ساعت '
+              '(${_hoursText(breakdown.overtimeHours)} × ${breakdown.overtimeRate.toPriceString()})',
+          value: '${breakdown.overtimeWage.toPriceString()} تومان',
+        ),
+    ];
+
+    return Card(
+      elevation: 4,
+      color: theme.colorScheme.surfaceContainerHighest,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(color: theme.colorScheme.primary.withValues(alpha: 0.35)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Row(
+              children: [
+                Icon(Icons.receipt_long, color: Colors.blue, size: 22),
+                SizedBox(width: 8),
+                Text('پیش‌نمایش دستمزد', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+              ],
+            ),
+            const SizedBox(height: 10),
+            ...rows,
+            const Divider(),
+            _row(
+              theme,
+              label: 'جمع دستمزد',
+              value: '${breakdown.total.toPriceString()} تومان',
+              highlight: true,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  String _hoursText(double hours) =>
+      hours == hours.roundToDouble() ? hours.toInt().toString() : hours.toString();
+
+  Widget _row(
+    ThemeData theme, {
+    required String label,
+    required String value,
+    bool highlight = false,
+  }) {
+    final style = highlight
+        ? theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold, color: theme.colorScheme.primary)
+        : theme.textTheme.bodyMedium;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        children: [
+          Expanded(child: Text(label, style: style)),
+          Text(value, style: style),
         ],
       ),
     );

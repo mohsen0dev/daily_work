@@ -6,6 +6,7 @@ import 'package:persian_datetime_picker/persian_datetime_picker.dart';
 
 import '../controllers/payments_controller.dart';
 import '../controllers/workdays_controller.dart';
+import '../models/work_type.dart';
 import '../utils/jalali_utils.dart';
 import 'day_form_page.dart';
 
@@ -126,7 +127,14 @@ class _CalendarPageState extends State<CalendarPage> {
                   // پس از بازگشت از DayFormPage، داده ها را دوباره بارگذاری کن
                   _refreshCalendarData(); // به روز رسانی تقویم پس از تغییرات
                 },
-                child: _DayCell(jd: jd, worked: worked, isToday: isToday, isSelected: isSelected),
+                child: _DayCell(
+                  jd: jd,
+                  worked: worked,
+                  workType: wd?.type,
+                  hasOvertime: wd?.hasOvertime ?? false,
+                  isToday: isToday,
+                  isSelected: isSelected,
+                ),
               ),
             );
           }
@@ -137,13 +145,21 @@ class _CalendarPageState extends State<CalendarPage> {
             return workdayJalali.year == _focusedJalali.year && workdayJalali.month == _focusedJalali.month;
           }).toList();
 
-          // محاسبه تعداد روزهای کارکرد (بر اساس مجموع ساعات تقسیم بر 8)
+          // محاسبه تعداد روزهای کارکرد بر اساس نوع شیفت هر روز (یک روز / نیم‌روز / شب‌کار)
           final double workedDaysCount = currentMonthWorkdays
               .where((wd) => wd.worked)
-              .fold<double>(0, (sum, wd) => sum + (wd.hours / 8.0));
+              .fold<double>(0, (sum, wd) => sum + wd.type.dayValue);
           final String formattedWorkedDays = workedDaysCount % 1 == 0
               ? workedDaysCount.toInt().toString()
               : workedDaysCount.toStringAsFixed(1);
+
+          final int fullDays = currentMonthWorkdays.where((wd) => wd.worked && wd.type == WorkType.full).length;
+          final int halfDays = currentMonthWorkdays.where((wd) => wd.worked && wd.type == WorkType.half).length;
+          final int nightDays = currentMonthWorkdays.where((wd) => wd.worked && wd.type == WorkType.night).length;
+          final double overtimeHours = currentMonthWorkdays.fold<double>(
+            0,
+            (sum, wd) => sum + (wd.overtimeHours ?? 0),
+          );
 
           // محاسبه مجموع دستمزد ماه جاری
           final int totalWageForMonth = currentMonthWorkdays.fold<int>(0, (sum, wd) => sum + (wd.wage ?? 0));
@@ -200,6 +216,20 @@ class _CalendarPageState extends State<CalendarPage> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         NoteWorks(title: 'تعداد روزهای کارکرد', value: formattedWorkedDays, numberic: false),
+                        NoteWorks(
+                          title: 'یک روز / نیم‌روز / شب‌کار',
+                          value: '$fullDays / $halfDays / $nightDays',
+                          numberic: false,
+                          unit: 'روز',
+                        ),
+                        NoteWorks(
+                          title: 'ساعت اضافه‌کار',
+                          value: overtimeHours % 1 == 0
+                              ? overtimeHours.toInt().toString()
+                              : overtimeHours.toStringAsFixed(1),
+                          numberic: false,
+                          unit: 'ساعت',
+                        ),
                         NoteWorks(title: 'مجموع دستمزد ماه جاری', value: formattedWage, numberic: true),
                         NoteWorks(title: 'مجموع دریافتی ماه جاری', value: formattedPayments, numberic: true),
                       ],
@@ -217,15 +247,24 @@ class _CalendarPageState extends State<CalendarPage> {
 
 /// ویجت نمایش دهنده خلاصه‌ای از آمار ماهانه (مثلاً تعداد روزهای کاری، دستمزد
 class NoteWorks extends StatelessWidget {
-  const NoteWorks({super.key, required this.title, required this.value, this.numberic = false});
+  const NoteWorks({
+    super.key,
+    required this.title,
+    required this.value,
+    this.numberic = false,
+    this.unit,
+  });
 
   final String title;
   final String value;
   final bool numberic;
 
+  /// واحد دلخواه؛ اگر null باشد «تومان» یا «روز» بر اساس [numberic] انتخاب می‌شود.
+  final String? unit;
+
   @override
   Widget build(BuildContext context) {
-    String endText = numberic ? 'تومان' : 'روز';
+    String endText = unit ?? (numberic ? 'تومان' : 'روز');
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4.0),
       child: Text('$title: $value $endText'),
@@ -241,6 +280,12 @@ class _DayCell extends StatelessWidget {
   /// وضعیت کار شده بودن روز (آیا کار در این روز ثبت شده است).
   final bool worked;
 
+  /// نوع شیفت این روز (برای رنگ سلول).
+  final WorkType? workType;
+
+  /// آیا این روز اضافه‌کار دارد (نقطه کوچک نارنجی).
+  final bool hasOvertime;
+
   /// آیا این روز، روز جاری است.
   final bool isToday;
 
@@ -248,23 +293,34 @@ class _DayCell extends StatelessWidget {
   final bool isSelected;
 
   /// سازنده _DayCell.
-  const _DayCell({required this.jd, required this.worked, required this.isToday, this.isSelected = false});
+  const _DayCell({
+    required this.jd,
+    required this.worked,
+    this.workType,
+    this.hasOvertime = false,
+    required this.isToday,
+    this.isSelected = false,
+  });
+
+  /// رنگ پس‌زمینه و متن بر اساس نوع شیفت: شب = بنفش، نیم‌روز = آبی روشن، روز = آبی.
+  (Color, Color) _shiftColors() {
+    if (!worked) return (Colors.transparent, Colors.grey.shade700);
+    switch (workType ?? WorkType.full) {
+      case WorkType.night:
+        return (Colors.purple.shade100, Colors.purple.shade800);
+      case WorkType.half:
+        return (Colors.lightBlue.shade100, Colors.lightBlue.shade900);
+      case WorkType.full:
+        return (Colors.blue.shade100, Colors.blue.shade900);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     // دریافت تم فعلی برنامه
     final theme = Theme.of(context);
     Color textColor = theme.textTheme.bodyMedium!.color!;
-    Color bgColor;
-
-    // تعیین رنگ پس زمینه بر اساس وضعیت کارکرد
-    if (worked) {
-      // اگر روز کار کرده باشد، از رنگ آبی ملایم استفاده کن
-      bgColor = Colors.blue.shade100;
-    } else {
-      // در غیر این صورت، شفاف
-      bgColor = Colors.transparent;
-    }
+    final (bgColor, shiftTextColor) = _shiftColors();
 
     final bool isFriday = jd.weekDay == 7;
     if (isFriday) {
@@ -300,14 +356,29 @@ class _DayCell extends StatelessWidget {
           ),
         ),
         alignment: Alignment.center, // مرکز کردن محتوا
-        child: Text(
-          '${jd.day}', // نمایش شماره روز
-          style: TextStyle(
-            fontWeight: FontWeight.bold,
-            // رنگ متن بر اساس وضعیت کارکرد
-            color: worked ? Colors.blue.shade900 : textColor,
-            fontSize: worked ? 16 : 14, // اندازه فونت
-          ),
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            Text(
+              '${jd.day}', // نمایش شماره روز
+              style: TextStyle(
+                fontWeight: FontWeight.bold,
+                // رنگ متن بر اساس وضعیت کارکرد
+                color: isFriday ? Colors.red : (worked ? shiftTextColor : textColor),
+                fontSize: worked ? 16 : 14, // اندازه فونت
+              ),
+            ),
+            if (hasOvertime)
+              Positioned(
+                bottom: 3,
+                child: Container(
+                  key: ValueKey('overtime-dot-${jd.day}'),
+                  width: 5,
+                  height: 5,
+                  decoration: const BoxDecoration(color: Colors.orange, shape: BoxShape.circle),
+                ),
+              ),
+          ],
         ),
       ),
     );

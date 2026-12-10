@@ -11,6 +11,7 @@ import '../controllers/employers_controller.dart';
 import '../controllers/payments_controller.dart';
 import '../models/payment.dart';
 import '../models/report_record.dart'; // <<< ADD THIS IMPORT
+import '../models/work_type.dart';
 import '../widgets/shared_filter_bar.dart'; // import ویجت فیلتر مشترک
 import 'package:pdf/pdf.dart'; // برای PdfPageFormat و سایر انواع
 import 'package:pdf/widgets.dart' as pw; // برای ویجت‌های PDF
@@ -92,10 +93,24 @@ class _BalancePageState extends State<BalancePage> {
                 final allPayments = paymentsController.payments;
                 final allEmployers = employersController.employers;
 
-                /// محاسبه کل روزهای کاری فیلتر شده بر اساس تاریخ.
+                /// محاسبه کل روزهای کاری فیلتر شده بر اساس تاریخ (یک روز = ۱، نیم‌روز = ۰.۵).
                 final overallWorkedDays = workdaysMap.values
                     .where((d) => d.worked && _isInSelectedMonths(d.jalaliDate))
-                    .fold<double>(0, (sum, d) => sum + (d.hours / 8));
+                    .fold<double>(0, (sum, d) => sum + d.type.dayValue);
+
+                /// تفکیک روزها بر اساس نوع شیفت برای کارت خلاصه.
+                final fullDays = workdaysMap.values
+                    .where((d) => d.worked && _isInSelectedMonths(d.jalaliDate) && d.type == WorkType.full)
+                    .length;
+                final halfDays = workdaysMap.values
+                    .where((d) => d.worked && _isInSelectedMonths(d.jalaliDate) && d.type == WorkType.half)
+                    .length;
+                final nightDays = workdaysMap.values
+                    .where((d) => d.worked && _isInSelectedMonths(d.jalaliDate) && d.type == WorkType.night)
+                    .length;
+                final overallOvertimeHours = workdaysMap.values
+                    .where((d) => _isInSelectedMonths(d.jalaliDate))
+                    .fold<double>(0, (sum, d) => sum + (d.overtimeHours ?? 0));
 
                 /// محاسبه کل دستمزد کسب شده فیلتر شده بر اساس تاریخ.
                 final overallTotalEarned = workdaysMap.values
@@ -127,7 +142,7 @@ class _BalancePageState extends State<BalancePage> {
                             workday.worked &&
                             _isInSelectedMonths(workday.jalaliDate),
                       )
-                      .fold<double>(0, (sum, workday) => sum + (workday.hours / 8));
+                      .fold<double>(0, (sum, workday) => sum + workday.type.dayValue);
 
                   final employerPayments = allPayments
                       .where(
@@ -168,6 +183,10 @@ class _BalancePageState extends State<BalancePage> {
                         overallTotalEarned,
                         overallTotalPayments,
                         overallBalance,
+                        fullDays: fullDays,
+                        halfDays: halfDays,
+                        nightDays: nightDays,
+                        overtimeHours: overallOvertimeHours,
                       ),
                       const SizedBox(height: 18),
 
@@ -356,8 +375,12 @@ class _BalancePageState extends State<BalancePage> {
     double overallWorkedDays,
     int overallTotalEarned,
     int overallTotalPayments,
-    int overallBalance,
-  ) {
+    int overallBalance, {
+    int fullDays = 0,
+    int halfDays = 0,
+    int nightDays = 0,
+    double overtimeHours = 0,
+  }) {
     return TweenAnimationBuilder<double>(
       tween: Tween<double>(begin: 0, end: 1),
       duration: const Duration(milliseconds: 700),
@@ -395,6 +418,21 @@ class _BalancePageState extends State<BalancePage> {
                 Colors.orange,
                 icon: Icons.calendar_today,
                 showCurrency: false,
+              ),
+              _buildSummaryRow(
+                'یک روز / نیم‌روز / شب‌کار:',
+                '$fullDays / $halfDays / $nightDays',
+                Colors.purple,
+                icon: Icons.schedule,
+                showCurrency: false,
+              ),
+              _buildSummaryRow(
+                'ساعت اضافه‌کار:',
+                overtimeHours % 1 == 0 ? overtimeHours.toInt().toString() : overtimeHours.toStringAsFixed(1),
+                Colors.deepOrange,
+                icon: Icons.add_alarm,
+                showCurrency: false,
+                suffixText: 'ساعت',
               ),
               _buildSummaryRow(
                 'کل دستمزد:',
@@ -488,6 +526,7 @@ class _BalancePageState extends State<BalancePage> {
     double fontSize = 16,
     IconData? icon,
     bool showCurrency = true,
+    String? suffixText,
   }) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
@@ -501,7 +540,7 @@ class _BalancePageState extends State<BalancePage> {
             ],
           ),
           Text(
-            showCurrency ? '$value تومان' : '$value روز',
+            showCurrency ? '$value تومان' : '$value ${suffixText ?? 'روز'}',
             style: TextStyle(fontSize: fontSize, fontWeight: FontWeight.bold, color: color),
           ),
         ],
@@ -644,6 +683,9 @@ class _BalancePageState extends State<BalancePage> {
           jalaliDate: workday.jalaliDate,
           amount: workday.wage ?? 0,
           hours: workday.hours,
+          workType: workday.type,
+          overtimeHours: workday.overtimeHours ?? 0,
+          overtimeWage: workday.resolvedOvertimeWage,
           description: workday.description ?? '',
         ),
       );
@@ -779,7 +821,8 @@ class _BalancePageState extends State<BalancePage> {
         report.writeln('تاریخ: ${record.jalaliDate}');
         report.writeln('کارفرما: ${record.employerName}');
         if (record.type == 'کارکرد') {
-          report.writeln('ساعات کار: ${record.hours} ساعت');
+          report.writeln('نوع شیفت: ${record.shiftLabel}');
+          report.writeln('اضافه‌کار: ${record.overtimeLabel} (${record.overtimeWage.toPriceString()} تومان)');
         }
         report.writeln('مبلغ: ${record.amount.toString().toPriceString()} تومان');
         if (record.description.isNotEmpty) {
@@ -831,7 +874,10 @@ class _BalancePageState extends State<BalancePage> {
         report.writeln('*   **${record.type} - ${record.jalaliDate}**');
         report.writeln('    *   **کارفرما:** ${record.employerName}');
         if (record.type == 'کارکرد') {
-          report.writeln('    *   **ساعات کار:** ${record.hours} ساعت');
+          report.writeln('    *   **نوع شیفت:** ${record.shiftLabel}');
+          report.writeln(
+            '    *   **اضافه‌کار:** ${record.overtimeLabel} (${record.overtimeWage.toPriceString()} تومان)',
+          );
         }
         report.writeln('    *   **مبلغ:** ${record.amount.toString().toPriceString()} تومان');
         if (record.description.isNotEmpty) {
@@ -978,8 +1024,13 @@ class _BalancePageState extends State<BalancePage> {
                               ),
                             ),
                             // pw.Text('کارفرما: ${record.employerName}'),
-                            if (record.type == 'کارکرد')
-                              pw.Text('ساعات کار: ${record.hours == 4 ? 'نصف روز' : 'یک روز'} '),
+                            if (record.type == 'کارکرد') ...[
+                              pw.Text('نوع شیفت: ${record.shiftLabel}'),
+                              pw.Text(
+                                'اضافه‌کار: ${record.overtimeLabel}'
+                                '${record.hasOvertime ? ' (${record.overtimeWage.toPriceString()} تومان)' : ''}',
+                              ),
+                            ],
                             pw.Text('مبلغ: ${record.amount.toString().toPriceString()} تومان'),
                             if (record.description.isNotEmpty) pw.Text('توضیحات: ${record.description}'),
                             pw.Divider(),

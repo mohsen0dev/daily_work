@@ -1,5 +1,6 @@
 import 'package:daily_work/models/work_day.dart';
 import 'package:daily_work/controllers/setting_controller.dart';
+import 'package:daily_work/services/wage_calculator.dart';
 import 'package:daily_work/utils/jalali_utils.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
@@ -65,14 +66,22 @@ class WorkDaysController extends GetxController {
       try {
         final SettingsController wageController = Get.find<SettingsController>();
         final s = wageController.settings.value;
-        final computed = s.isDaily ? s.dailyWage : (day.hours * s.hourlyWage).round();
+        final breakdown = WageCalculator.compute(
+          settings: s,
+          type: day.type,
+          overtimeHours: day.overtimeHours ?? 0,
+        );
         day = WorkDayModel(
           jalaliDate: day.jalaliDate,
           employerId: day.employerId,
           worked: day.worked,
           hours: day.hours,
           description: day.description,
-          wage: computed,
+          workType: day.type.key,
+          overtimeHours: day.overtimeHours,
+          overtimeWage: day.hasOvertime ? breakdown.overtimeWage : null,
+          shiftWage: breakdown.shiftWage,
+          wage: breakdown.total,
         );
       } catch (e) {
         debugPrint('Error in upsertDay calculating wage: $e'); // لاگ خطا را حفظ می‌کنیم

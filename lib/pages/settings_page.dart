@@ -89,6 +89,58 @@ class SettingsPage extends StatelessWidget {
 
             const SizedBox(height: 16.0),
 
+            // نرخ‌های مستقل شیفت‌ها و اضافه‌کار
+            _CartWidget(
+              title: 'نرخ شیفت‌ها و اضافه‌کار',
+              icon: const Icon(Icons.schedule, color: Colors.purple),
+              child: Column(
+                children: [
+                  _moneyField(
+                    controller: controllerSeting.nightCtrl,
+                    label: 'شب‌کار (تومان)',
+                    helper: 'نرخ کامل یک شیفت شب',
+                  ),
+                  const SizedBox(height: 12),
+                  _moneyField(
+                    controller: controllerSeting.halfCtrl,
+                    label: 'نیم‌روز (تومان)',
+                    helper: 'نرخ یک شیفت نیم‌روز',
+                  ),
+                  const SizedBox(height: 12),
+                  _moneyField(
+                    controller: controllerSeting.overtimeRateCtrl,
+                    label: 'نرخ ساعتی اضافه‌کار (تومان)',
+                    helper: 'مبلغ اضافه‌کار = ساعت × این نرخ',
+                  ),
+                ],
+              ),
+            ),
+
+            const SizedBox(height: 16.0),
+
+            // ساعت استاندارد هر شیفت
+            _CartWidget(
+              title: 'ساعت استاندارد شیفت‌ها',
+              icon: const Icon(Icons.timer_outlined, color: Colors.teal),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: _hoursField(controllerSeting.fullHoursCtrl, 'یک روز'),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: _hoursField(controllerSeting.halfHoursCtrl, 'نیم‌روز'),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: _hoursField(controllerSeting.nightHoursCtrl, 'شب‌کار'),
+                  ),
+                ],
+              ),
+            ),
+
+            const SizedBox(height: 16.0),
+
             // ویجت برای انتخاب کارفرمای پیش‌فرض
             _CartWidget(
               title: 'کارفرمای پیش فرض',
@@ -226,4 +278,36 @@ class _CartWidget extends StatelessWidget {
       ),
     );
   }
+}
+
+/// فیلد مبلغ تومانی با جداکننده هزارگان برای بخش نرخ‌ها.
+Widget _moneyField({
+  required TextEditingController controller,
+  required String label,
+  String? helper,
+}) {
+  return TextField(
+    controller: controller,
+    keyboardType: TextInputType.number,
+    inputFormatters: <ThousandSeparatorInputFormatter>[ThousandSeparatorInputFormatter()],
+    decoration: InputDecoration(
+      labelText: label,
+      helperText: helper,
+      border: const OutlineInputBorder(),
+    ),
+  );
+}
+
+/// فیلد ساعت (عدد اعشاری) برای ساعت استاندارد هر شیفت.
+Widget _hoursField(TextEditingController controller, String label) {
+  return TextField(
+    controller: controller,
+    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+    decoration: InputDecoration(
+      labelText: label,
+      suffixText: 'ساعت',
+      border: const OutlineInputBorder(),
+      isDense: true,
+    ),
+  );
 }

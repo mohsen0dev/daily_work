@@ -17,19 +17,23 @@ class WorkDayModelAdapter extends TypeAdapter<WorkDayModel> {
       for (int i = 0; i < numOfFields; i++) reader.readByte(): reader.read(),
     };
     return WorkDayModel(
+      wage: fields[5] as int?,
       jalaliDate: fields[0] as String,
       employerId: fields[1] as int?,
       worked: fields[2] as bool,
       hours: fields[3] as double,
       description: fields[4] as String?,
-      wage: fields[5] as int?,
+      workType: fields[6] as String?,
+      overtimeHours: fields[7] as double?,
+      overtimeWage: fields[8] as int?,
+      shiftWage: fields[9] as int?,
     );
   }
 
   @override
   void write(BinaryWriter writer, WorkDayModel obj) {
     writer
-      ..writeByte(6)
+      ..writeByte(10)
       ..writeByte(5)
       ..write(obj.wage)
       ..writeByte(0)
@@ -41,7 +45,15 @@ class WorkDayModelAdapter extends TypeAdapter<WorkDayModel> {
       ..writeByte(3)
       ..write(obj.hours)
       ..writeByte(4)
-      ..write(obj.description);
+      ..write(obj.description)
+      ..writeByte(6)
+      ..write(obj.workType)
+      ..writeByte(7)
+      ..write(obj.overtimeHours)
+      ..writeByte(8)
+      ..write(obj.overtimeWage)
+      ..writeByte(9)
+      ..write(obj.shiftWage);
   }
 
   @override
@@ -50,7 +62,5 @@ class WorkDayModelAdapter extends TypeAdapter<WorkDayModel> {
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
-      other is WorkDayModelAdapter &&
-          runtimeType == other.runtimeType &&
-          typeId == other.typeId;
+      other is WorkDayModelAdapter && runtimeType == other.runtimeType && typeId == other.typeId;
 }

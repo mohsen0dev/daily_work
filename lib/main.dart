@@ -51,7 +51,7 @@ Future<void> main() async {
 
   Get.put(EmployersController());
   Get.put(PaymentsController());
-  Get.put(SettingsController());
+  // Get.put(SettingsController());
   Get.put(MainNavigationController());
 
   Get.put(PermissionService());
