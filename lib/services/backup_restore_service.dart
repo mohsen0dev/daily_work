@@ -145,7 +145,12 @@ class BackupRestoreService extends GetxService {
       final Map<String, dynamic> payload = {
         'version': 3, // نسخه پشتیبان
         'settings': settingsList.isNotEmpty ? settingsList.first.toJson() : null, // فرض بر سینگلتون بودن
-        'employers': List.generate(employers.length, (i) => employers[i].toJson()),
+        // کلید Hive هر کارفرما ذخیره می‌شود تا در ریستور همان کلید بازسازی شود
+        // و شناسه کارفرما در رکوردهای روزهای کاری و پرداخت‌ها معتبر بماند.
+        'employers': List.generate(employers.length, (i) {
+          final e = employers[i];
+          return {...e.toJson(), 'hiveKey': e.key};
+        }),
         'payments': List.generate(payments.length, (i) => payments[i].toJson()),
         'workdays': List.generate(workdays.length, (i) => workdays[i].toJson()),
       };
@@ -258,7 +263,15 @@ class BackupRestoreService extends GetxService {
         await box.clear();
         for (final e in (payload['employers'] as List)) {
           if (e is Map<String, dynamic>) {
-            box.add(EmployerModel(name: (e['name'] ?? '').toString(), phone: e['phone'], note: e['note']));
+            final model = EmployerModel(name: (e['name'] ?? '').toString(), phone: e['phone'], note: e['note']);
+            // اگر کلید در بکاپ موجود باشد با همان کلید بازیابی می‌شود تا
+            // employerId رکوردها معتبر بماند؛ در بکاپ‌های قدیمی‌تر add.
+            final key = e['hiveKey'];
+            if (key is int) {
+              box.put(key, model);
+            } else {
+              box.add(model);
+            }
           }
         }
       }

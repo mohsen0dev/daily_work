@@ -51,7 +51,6 @@ Future<void> main() async {
 
   Get.put(EmployersController());
   Get.put(PaymentsController());
-  // Get.put(SettingsController());
   Get.put(MainNavigationController());
 
   Get.put(PermissionService());
@@ -87,7 +86,7 @@ class MyApp extends StatelessWidget {
       theme: ThemeData(
         useMaterial3: true,
         fontFamily: 'yekan', // <<< Light theme font set correctly here
-        scaffoldBackgroundColor: const Color(0xeeffFfff),
+        scaffoldBackgroundColor: const Color(0xeeffffff),
 
         primaryColor: Colors.blue,
         colorScheme: ColorScheme.fromSeed(
@@ -108,7 +107,8 @@ class MyApp extends StatelessWidget {
         fontFamily: 'yekan', // Correctly set for dark theme
         brightness: Brightness.dark, // Essential for dark theme behavior
         primaryColor: Colors.tealAccent, // Your desired dark primary color
-        scaffoldBackgroundColor: Colors.grey[900], // Your desired dark background color
+        scaffoldBackgroundColor:
+            Colors.grey[900], // Your desired dark background color
         colorScheme: ColorScheme.fromSeed(
           brightness: Brightness.dark, // Essential for dark mode color scheme
           primary: Colors.tealAccent,
@@ -165,7 +165,9 @@ class _MainNavigationPageState extends State<MainNavigationPage> {
           duration: const Duration(milliseconds: 200),
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
           decoration: BoxDecoration(
-            color: isSelected ? Colors.blue.withValues(alpha: 0.1) : Colors.transparent,
+            color: isSelected
+                ? Colors.blue.withValues(alpha: 0.1)
+                : Colors.transparent,
             borderRadius: BorderRadius.circular(12),
           ),
           child: Column(
@@ -178,7 +180,10 @@ class _MainNavigationPageState extends State<MainNavigationPage> {
                 builder: (context, value, child) {
                   return Transform.scale(
                     scale: value,
-                    child: Icon(icon, color: isSelected ? Colors.blue : Colors.grey),
+                    child: Icon(
+                      icon,
+                      color: isSelected ? Colors.blue : Colors.grey,
+                    ),
                   );
                 },
               ),
@@ -205,7 +210,10 @@ class _MainNavigationPageState extends State<MainNavigationPage> {
       canPop: false,
       onPopInvokedWithResult: (bool didPop, dynamic result) {
         if (!didPop) {
-          BackButtonHandler.handleBackButton(context, _navigationController.currentIndex);
+          BackButtonHandler.handleBackButton(
+            context,
+            _navigationController.currentIndex,
+          );
         }
       },
       // onPopInvoked: (didPop) {
@@ -221,7 +229,11 @@ class _MainNavigationPageState extends State<MainNavigationPage> {
             decoration: BoxDecoration(
               color: Theme.of(context).scaffoldBackgroundColor,
               boxShadow: [
-                BoxShadow(color: Theme.of(context).dividerColor, blurRadius: 10, offset: const Offset(0, 4)),
+                BoxShadow(
+                  color: Theme.of(context).dividerColor,
+                  blurRadius: 10,
+                  offset: const Offset(0, 4),
+                ),
               ],
             ),
             child: SafeArea(
@@ -234,7 +246,11 @@ class _MainNavigationPageState extends State<MainNavigationPage> {
                     _buildNavItem(0, Icons.calendar_month, 'تقویم'),
                     _buildNavItem(1, Icons.business, 'کارفرما'),
                     _buildNavItem(2, Icons.payments, 'دریافتی‌'),
-                    _buildNavItem(3, Icons.account_balance_wallet, 'خلاصه مالی'),
+                    _buildNavItem(
+                      3,
+                      Icons.account_balance_wallet,
+                      'خلاصه مالی',
+                    ),
                     _buildNavItem(4, Icons.bar_chart, 'نمودارها'),
                   ],
                 ),

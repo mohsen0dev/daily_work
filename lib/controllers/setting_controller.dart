@@ -3,8 +3,6 @@ import 'package:get/get.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 
 import '../models/settings.dart';
-import '../models/work_day.dart';
-import '../models/payment.dart';
 import '../services/backup_restore_service.dart'; // سرویس پشتیبان‌گیری و بازیابی
 import '../utils/price_format.dart'; // برای متد toPriceString
 import 'employers_controller.dart'; // کنترلر کارفرمایان
@@ -12,8 +10,6 @@ import 'employers_controller.dart'; // کنترلر کارفرمایان
 /// کنترلر مرکزی برای مدیریت تنظیمات برنامه، تنظیمات دستمزد، تم و عملیات پشتیبان‌گیری/بازیابی.
 class SettingsController extends GetxController {
   late final Box<SettingsModel> _settingsBox;
-  late final Box<WorkDayModel> _workdayBox;
-  late final Box<PaymentModel> _paymentBox;
 
   /// آبجکت Rx برای نگهداری تمام تنظیمات برنامه.
   final Rx<SettingsModel> settings = SettingsModel(
@@ -85,8 +81,6 @@ class SettingsController extends GetxController {
   void onInit() {
     super.onInit();
     _settingsBox = Hive.box<SettingsModel>('settings');
-    _workdayBox = Hive.box<WorkDayModel>('workdays');
-    _paymentBox = Hive.box<PaymentModel>('payments');
 
     // اگر تنظیماتی ذخیره نشده است، مقادیر پیش‌فرض را قرار دهید.
     SettingsModel? loadedSettings = _settingsBox.get(settingsKey);
@@ -217,36 +211,6 @@ class SettingsController extends GetxController {
     if (hourlyCtrl.value.text != hourlyWage.value.toPriceString()) {
       hourlyCtrl.value.text = hourlyWage.value.toPriceString();
     }
-  }
-
-  int totalEarned({int? employerId}) {
-    final s = settings.value;
-    int sum = 0;
-    for (final d in _workdayBox.values) {
-      if (employerId != null && d.employerId != employerId) continue;
-      if (!d.worked) continue;
-      if (s.isDaily) {
-        sum += s.dailyWage;
-      } else {
-        sum += (d.hours * s.hourlyWage).round();
-      }
-    }
-    return sum;
-  }
-
-  int totalPayments({int? employerId}) {
-    int sum = 0;
-    for (final p in _paymentBox.values) {
-      if (employerId != null && p.employerId != employerId) continue;
-      sum += p.amount;
-    }
-    return sum;
-  }
-
-  int balance({int? employerId}) {
-    final earned = totalEarned(employerId: employerId);
-    final paid = totalPayments(employerId: employerId);
-    return earned - paid;
   }
 
   ThemeMode get themeMode => settings.value.isDarkMode ? ThemeMode.dark : ThemeMode.light;
