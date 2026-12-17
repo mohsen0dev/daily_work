@@ -3,16 +3,17 @@ import 'package:daily_work/utils/price_format.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart'; // برای Clipboard و ByteData
 import 'package:get/get.dart';
-import 'package:daily_work/utils/jalali_utils.dart';
-import 'package:persian_datetime_picker/persian_datetime_picker.dart' as sh;
+import '../widgets/shared_filter_bar.dart'; // import ویجت فیلتر مشترک
 
 import '../controllers/workdays_controller.dart';
 import '../controllers/employers_controller.dart';
 import '../controllers/payments_controller.dart';
+import '../models/date_range.dart';
 import '../models/payment.dart';
 import '../models/report_record.dart'; // <<< ADD THIS IMPORT
 import '../models/work_type.dart';
-import '../widgets/shared_filter_bar.dart'; // import ویجت فیلتر مشترک
+import '../services/report_filter_service.dart';
+// import ویجت فیلتر مشترک
 import 'package:pdf/pdf.dart'; // برای PdfPageFormat و سایر انواع
 import 'package:pdf/widgets.dart' as pw; // برای ویجت‌های PDF
 import 'package:path_provider/path_provider.dart'; // برای مسیرهای فایل
@@ -35,40 +36,33 @@ class _BalancePageState extends State<BalancePage> {
   /// شناسه کارفرمای انتخاب شده. اگر null باشد، همه کارفرماها را شامل می‌شود.
   int? selectedEmployerId;
 
-  /// لیستی از ماه‌های انتخاب شده برای فیلتر.
-  List<sh.Jalali> selectedMonths = [];
+  /// بازه‌ی تاریخ فعال برای فیلتر گزارش.
+  late DateRange selectedRange;
 
   /// مقداردهی اولیه State.
-  /// فیلتر تاریخ را به صورت پیش‌فرض روی ماه جاری تنظیم می‌کند.
+  /// بازه‌ی آخرین فیلتر ذخیره‌شده را بازیابی می‌کند؛ اگر چیزی ذخیره نشده باشد ماه جاری.
   @override
   void initState() {
     super.initState();
-    _setDefaultMonthFilter();
+    selectedRange = ReportFilterService.load() ?? DateRange.currentMonth();
   }
 
-  /// تنظیم فیلتر ماه به صورت پیش‌فرض روی ماه جاری.
-  void _setDefaultMonthFilter() {
-    final now = sh.Jalali.now();
-    setState(() {
-      selectedMonths = [sh.Jalali(now.year, now.month, 1)];
-    });
-  }
-
-  /// بررسی می‌کند که آیا تاریخ جلالی ورودی در بین ماه‌های انتخاب شده قرار دارد یا خیر.
+  /// بررسی می‌کند که آیا تاریخ جلالی ورودی داخل بازه‌ی انتخابی قرار دارد یا خیر.
   /// [jalaliDate] تاریخ جلالی به فرمت رشته.
-  /// برمی‌گرداند true اگر تاریخ در بازه باشد یا هیچ ماهی انتخاب نشده باشد، در غیر این صورت false.
-  bool _isInSelectedMonths(String jalaliDate) {
-    if (selectedMonths.isEmpty) return true;
-    final date = JalaliUtils.parseJalali(jalaliDate);
-    return selectedMonths.any((m) => m.year == date.year && m.month == date.month);
+  /// برمی‌گرداند true اگر تاریخ در بازه باشد، در غیر این صورت false.
+  bool _isInRange(String jalaliDate) {
+    return selectedRange.contains(jalaliDate);
   }
 
   /// ساختار اصلی UI صفحه تراز حسابداری.
   @override
   Widget build(BuildContext context) {
-    final WorkDaysController workDaysController = Get.find<WorkDaysController>();
-    final EmployersController employersController = Get.find<EmployersController>();
-    final PaymentsController paymentsController = Get.find<PaymentsController>();
+    final WorkDaysController workDaysController =
+        Get.find<WorkDaysController>();
+    final EmployersController employersController =
+        Get.find<EmployersController>();
+    final PaymentsController paymentsController =
+        Get.find<PaymentsController>();
 
     return Scaffold(
       backgroundColor: Theme.of(context).secondaryHeaderColor.withAlpha(370),
@@ -79,12 +73,13 @@ class _BalancePageState extends State<BalancePage> {
             SharedFilterBar(
               employersController: employersController,
               initialSelectedEmployerId: selectedEmployerId,
-              initialSelectedMonths: selectedMonths,
+              initialRange: selectedRange,
               onEmployerChanged: (newId) {
                 setState(() => selectedEmployerId = newId);
               },
-              onDateFilterChanged: (newMonths) {
-                setState(() => selectedMonths = newMonths);
+              onRangeChanged: (newRange) {
+                setState(() => selectedRange = newRange);
+                ReportFilterService.save(newRange);
               },
             ),
             Expanded(
@@ -95,40 +90,58 @@ class _BalancePageState extends State<BalancePage> {
 
                 /// محاسبه کل روزهای کاری فیلتر شده بر اساس تاریخ (یک روز = ۱، نیم‌روز = ۰.۵).
                 final overallWorkedDays = workdaysMap.values
-                    .where((d) => d.worked && _isInSelectedMonths(d.jalaliDate))
+                    .where((d) => d.worked && _isInRange(d.jalaliDate))
                     .fold<double>(0, (sum, d) => sum + d.type.dayValue);
 
                 /// تفکیک روزها بر اساس نوع شیفت برای کارت خلاصه.
                 final fullDays = workdaysMap.values
-                    .where((d) => d.worked && _isInSelectedMonths(d.jalaliDate) && d.type == WorkType.full)
+                    .where(
+                      (d) =>
+                          d.worked &&
+                          _isInRange(d.jalaliDate) &&
+                          d.type == WorkType.full,
+                    )
                     .length;
                 final halfDays = workdaysMap.values
-                    .where((d) => d.worked && _isInSelectedMonths(d.jalaliDate) && d.type == WorkType.half)
+                    .where(
+                      (d) =>
+                          d.worked &&
+                          _isInRange(d.jalaliDate) &&
+                          d.type == WorkType.half,
+                    )
                     .length;
                 final nightDays = workdaysMap.values
-                    .where((d) => d.worked && _isInSelectedMonths(d.jalaliDate) && d.type == WorkType.night)
+                    .where(
+                      (d) =>
+                          d.worked &&
+                          _isInRange(d.jalaliDate) &&
+                          d.type == WorkType.night,
+                    )
                     .length;
                 final overallOvertimeHours = workdaysMap.values
-                    .where((d) => _isInSelectedMonths(d.jalaliDate))
+                    .where((d) => _isInRange(d.jalaliDate))
                     .fold<double>(0, (sum, d) => sum + (d.overtimeHours ?? 0));
 
                 /// محاسبه کل دستمزد کسب شده فیلتر شده بر اساس تاریخ.
                 final overallTotalEarned = workdaysMap.values
-                    .where((d) => _isInSelectedMonths(d.jalaliDate))
+                    .where((d) => _isInRange(d.jalaliDate))
                     .fold<int>(0, (sum, d) => sum + (d.wage ?? 0));
 
                 /// محاسبه کل دریافتی‌ها فیلتر شده بر اساس تاریخ.
                 final overallTotalPayments = allPayments
-                    .where((p) => _isInSelectedMonths(p.value.jalaliDate))
+                    .where((p) => _isInRange(p.value.jalaliDate))
                     .fold<int>(0, (sum, p) => sum + p.value.amount);
 
                 /// محاسبه تراز کلی حساب.
-                final overallBalance = overallTotalEarned - overallTotalPayments;
+                final overallBalance =
+                    overallTotalEarned - overallTotalPayments;
 
                 /// لیست کارفرمایانی که باید بررسی شوند (بر اساس فیلتر کارفرما).
                 final employersToConsider = selectedEmployerId == null
                     ? allEmployers
-                    : allEmployers.where((entry) => entry.key == selectedEmployerId).toList();
+                    : allEmployers
+                          .where((entry) => entry.key == selectedEmployerId)
+                          .toList();
 
                 /// لیست کارفرماهای فعال با داده‌های محاسبه شده.
                 final List<Map<String, dynamic>> activeEmployersData = [];
@@ -140,13 +153,18 @@ class _BalancePageState extends State<BalancePage> {
                         (workday) =>
                             workday.employerId == employerId &&
                             workday.worked &&
-                            _isInSelectedMonths(workday.jalaliDate),
+                            _isInRange(workday.jalaliDate),
                       )
-                      .fold<double>(0, (sum, workday) => sum + workday.type.dayValue);
+                      .fold<double>(
+                        0,
+                        (sum, workday) => sum + workday.type.dayValue,
+                      );
 
                   final employerPayments = allPayments
                       .where(
-                        (p) => p.value.employerId == employerId && _isInSelectedMonths(p.value.jalaliDate),
+                        (p) =>
+                            p.value.employerId == employerId &&
+                            _isInRange(p.value.jalaliDate),
                       )
                       .fold<int>(0, (sum, p) => sum + p.value.amount);
 
@@ -155,9 +173,13 @@ class _BalancePageState extends State<BalancePage> {
                     final employerEarn = workdaysMap.values
                         .where(
                           (workday) =>
-                              workday.employerId == employerId && _isInSelectedMonths(workday.jalaliDate),
+                              workday.employerId == employerId &&
+                              _isInRange(workday.jalaliDate),
                         )
-                        .fold<int>(0, (sum, workday) => sum + (workday.wage ?? 0));
+                        .fold<int>(
+                          0,
+                          (sum, workday) => sum + (workday.wage ?? 0),
+                        );
                     final employerBalance = employerEarn - employerPayments;
 
                     activeEmployersData.add({
@@ -198,13 +220,17 @@ class _BalancePageState extends State<BalancePage> {
                             SizedBox(width: 6),
                             Text(
                               'جزئیات به تفکیک کارفرما',
-                              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                              style: TextStyle(
+                                fontSize: 18,
+                                fontWeight: FontWeight.bold,
+                              ),
                             ),
                           ],
                         ),
                         const SizedBox(height: 12),
                         ...activeEmployersData.map((data) {
-                          final entry = data['entry'] as MapEntry<dynamic, EmployerModel>;
+                          final entry =
+                              data['entry'] as MapEntry<dynamic, EmployerModel>;
                           final employer = entry.value;
                           final employerId = entry.key;
 
@@ -265,7 +291,10 @@ class _BalancePageState extends State<BalancePage> {
         builder: (BuildContext context, double value, Widget? child) {
           return Opacity(
             opacity: value,
-            child: Transform.translate(offset: Offset((1 - value) * 40, 0), child: child),
+            child: Transform.translate(
+              offset: Offset((1 - value) * 40, 0),
+              child: child,
+            ),
           );
         },
         child: InkWell(
@@ -279,7 +308,12 @@ class _BalancePageState extends State<BalancePage> {
                 content: Text(
                   'روزهای کاری: ${employerWorkdays.fixZiroString()} روز\nدستمزد: ${employerEarn.toPriceString()} تومان\nدریافتی: ${employerPayments.toPriceString()} تومان \n',
                 ),
-                actions: [TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('بستن'))],
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.of(ctx).pop(),
+                    child: const Text('بستن'),
+                  ),
+                ],
               ),
             );
           },
@@ -289,7 +323,9 @@ class _BalancePageState extends State<BalancePage> {
             shadowColor: context.theme.dividerColor.withAlpha(100),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(12),
-              side: BorderSide(color: context.theme.dividerColor.withAlpha(100)),
+              side: BorderSide(
+                color: context.theme.dividerColor.withAlpha(100),
+              ),
             ),
             child: Padding(
               padding: const EdgeInsets.all(14),
@@ -300,13 +336,20 @@ class _BalancePageState extends State<BalancePage> {
                     children: [
                       const Icon(Icons.person, color: Colors.blue, size: 20),
                       const SizedBox(width: 6),
-                      Text(employer.name, style: const TextStyle(fontWeight: FontWeight.bold)),
+                      Text(
+                        employer.name,
+                        style: const TextStyle(fontWeight: FontWeight.bold),
+                      ),
                       const Spacer(),
                       OutlinedButton(
                         style: ButtonStyle(
-                          padding: WidgetStateProperty.all(const EdgeInsets.symmetric(horizontal: 12)),
+                          padding: WidgetStateProperty.all(
+                            const EdgeInsets.symmetric(horizontal: 12),
+                          ),
                           shape: WidgetStateProperty.all(
-                            RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                            RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(8),
+                            ),
                           ),
                         ),
                         onPressed: () {
@@ -353,7 +396,9 @@ class _BalancePageState extends State<BalancePage> {
                     employerBalance.toPriceString(),
                     employerBalance >= 0 ? Colors.green : Colors.red,
                     fontSize: 14,
-                    icon: employerBalance >= 0 ? Icons.trending_up : Icons.trending_down,
+                    icon: employerBalance >= 0
+                        ? Icons.trending_up
+                        : Icons.trending_down,
                   ),
                 ],
               ),
@@ -387,7 +432,10 @@ class _BalancePageState extends State<BalancePage> {
       builder: (BuildContext context, double value, Widget? child) {
         return Opacity(
           opacity: value,
-          child: Transform.translate(offset: Offset(0, (1 - value) * 30), child: child),
+          child: Transform.translate(
+            offset: Offset(0, (1 - value) * 30),
+            child: child,
+          ),
         );
       },
       child: Card(
@@ -404,9 +452,16 @@ class _BalancePageState extends State<BalancePage> {
             children: [
               const Row(
                 children: [
-                  Icon(Icons.account_balance_wallet, color: Colors.green, size: 28),
+                  Icon(
+                    Icons.account_balance_wallet,
+                    color: Colors.green,
+                    size: 28,
+                  ),
                   SizedBox(width: 8),
-                  Text('خلاصه کلی', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                  Text(
+                    'خلاصه کلی',
+                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                  ),
                 ],
               ),
               const SizedBox(height: 16),
@@ -428,7 +483,9 @@ class _BalancePageState extends State<BalancePage> {
               ),
               _buildSummaryRow(
                 'ساعت اضافه‌کار:',
-                overtimeHours % 1 == 0 ? overtimeHours.toInt().toString() : overtimeHours.toStringAsFixed(1),
+                overtimeHours % 1 == 0
+                    ? overtimeHours.toInt().toString()
+                    : overtimeHours.toStringAsFixed(1),
                 Colors.deepOrange,
                 icon: Icons.add_alarm,
                 showCurrency: false,
@@ -451,13 +508,16 @@ class _BalancePageState extends State<BalancePage> {
                 'تراز حساب:',
                 overallBalance.toPriceString(),
                 overallBalance >= 0 ? Colors.green : Colors.red,
-                icon: overallBalance >= 0 ? Icons.trending_up : Icons.trending_down,
+                icon: overallBalance >= 0
+                    ? Icons.trending_up
+                    : Icons.trending_down,
               ),
               const SizedBox(height: 8),
               AnimatedSwitcher(
                 duration: const Duration(milliseconds: 500),
-                transitionBuilder: (Widget child, Animation<double> animation) =>
-                    FadeTransition(opacity: animation, child: child),
+                transitionBuilder:
+                    (Widget child, Animation<double> animation) =>
+                        FadeTransition(opacity: animation, child: child),
                 child: Container(
                   key: ValueKey(overallBalance >= 0),
                   padding: const EdgeInsets.all(12),
@@ -470,17 +530,22 @@ class _BalancePageState extends State<BalancePage> {
                     borderRadius: BorderRadius.circular(8),
                     boxShadow: [
                       BoxShadow(
-                        color: (overallBalance >= 0 ? Colors.green : Colors.red).withAlpha(10),
+                        color: (overallBalance >= 0 ? Colors.green : Colors.red)
+                            .withAlpha(10),
                         blurRadius: 8,
                         offset: const Offset(0, 2),
                       ),
                     ],
-                    border: Border.all(color: overallBalance >= 0 ? Colors.green : Colors.red),
+                    border: Border.all(
+                      color: overallBalance >= 0 ? Colors.green : Colors.red,
+                    ),
                   ),
                   child: Row(
                     children: [
                       Icon(
-                        overallBalance >= 0 ? Icons.trending_up : Icons.trending_down,
+                        overallBalance >= 0
+                            ? Icons.trending_up
+                            : Icons.trending_down,
                         color: overallBalance >= 0 ? Colors.green : Colors.red,
                       ),
                       const SizedBox(width: 8),
@@ -535,13 +600,20 @@ class _BalancePageState extends State<BalancePage> {
         children: [
           Row(
             children: [
-              if (icon != null) ...[Icon(icon, color: color, size: fontSize + 2), const SizedBox(width: 4)],
+              if (icon != null) ...[
+                Icon(icon, color: color, size: fontSize + 2),
+                const SizedBox(width: 4),
+              ],
               Text(label, style: TextStyle(fontSize: fontSize)),
             ],
           ),
           Text(
             showCurrency ? '$value تومان' : '$value ${suffixText ?? 'روز'}',
-            style: TextStyle(fontSize: fontSize, fontWeight: FontWeight.bold, color: color),
+            style: TextStyle(
+              fontSize: fontSize,
+              fontWeight: FontWeight.bold,
+              color: color,
+            ),
           ),
         ],
       ),
@@ -639,24 +711,13 @@ class _BalancePageState extends State<BalancePage> {
     // --- اطلاعات سربرگ گزارش ---
     String employerFilterName = 'همه کارفرماها';
     if (filterEmployerId != null) {
-      final emp = employersController.employers.firstWhereOrNull((e) => e.key == filterEmployerId);
+      final emp = employersController.employers.firstWhereOrNull(
+        (e) => e.key == filterEmployerId,
+      );
       if (emp != null) employerFilterName = emp.value.name;
     }
 
-    String monthFilterText = 'کل دوره‌ها';
-    if (selectedMonths.isNotEmpty) {
-      if (selectedMonths.length == 1) {
-        monthFilterText = '${selectedMonths.first.formatter.mN} ${selectedMonths.first.year}';
-      } else {
-        final sortedMonths = List<sh.Jalali>.from(selectedMonths)..sort((a, b) => a.compareTo(b));
-        if (sortedMonths.length > 1) {
-          monthFilterText =
-              '${sortedMonths.first.formatter.mN} ${sortedMonths.first.year} - ${sortedMonths.last.formatter.mN} ${sortedMonths.last.year}';
-        } else {
-          monthFilterText = '${selectedMonths.length} ماه';
-        }
-      }
-    }
+    String monthFilterText = 'بازه: ${selectedRange.label}';
 
     // --- جمع‌آوری و فیلتر کردن داده‌ها ---
     final List<ReportRecord> allRecords = []; // <<< Use ReportRecord
@@ -666,14 +727,16 @@ class _BalancePageState extends State<BalancePage> {
         .where(
           (d) =>
               (filterEmployerId == null || d.employerId == filterEmployerId) &&
-              _isInSelectedMonths(d.jalaliDate),
+              _isInRange(d.jalaliDate),
         )
         .toList();
 
     for (final workday in filteredWorkdays) {
       String employerName = 'نامشخص';
       if (workday.employerId != null) {
-        final emp = employersController.employers.firstWhereOrNull((e) => e.key == workday.employerId);
+        final emp = employersController.employers.firstWhereOrNull(
+          (e) => e.key == workday.employerId,
+        );
         if (emp != null) employerName = emp.value.name;
       }
       allRecords.add(
@@ -695,8 +758,9 @@ class _BalancePageState extends State<BalancePage> {
     final filteredPayments = paymentsController.payments
         .where(
           (e) =>
-              (filterEmployerId == null || e.value.employerId == filterEmployerId) &&
-              _isInSelectedMonths(e.value.jalaliDate),
+              (filterEmployerId == null ||
+                  e.value.employerId == filterEmployerId) &&
+              _isInRange(e.value.jalaliDate),
         )
         .toList();
 
@@ -704,7 +768,9 @@ class _BalancePageState extends State<BalancePage> {
       final PaymentModel p = entry.value;
       String employerName = 'نامشخص';
       if (p.employerId != null) {
-        final emp = employersController.employers.firstWhereOrNull((e) => e.key == p.employerId);
+        final emp = employersController.employers.firstWhereOrNull(
+          (e) => e.key == p.employerId,
+        );
         if (emp != null) employerName = emp.value.name;
       }
       allRecords.add(
@@ -810,7 +876,9 @@ class _BalancePageState extends State<BalancePage> {
   ) {
     final StringBuffer report = StringBuffer();
 
-    report.writeln('--- گزارش مالی [$monthFilterText - کارفرما: $employerFilterName] ---');
+    report.writeln(
+      '--- گزارش مالی [$monthFilterText - کارفرما: $employerFilterName] ---',
+    );
     report.writeln('');
 
     if (allRecords.isEmpty) {
@@ -822,9 +890,13 @@ class _BalancePageState extends State<BalancePage> {
         report.writeln('کارفرما: ${record.employerName}');
         if (record.type == 'کارکرد') {
           report.writeln('نوع شیفت: ${record.shiftLabel}');
-          report.writeln('اضافه‌کار: ${record.overtimeLabel} (${record.overtimeWage.toPriceString()} تومان)');
+          report.writeln(
+            'اضافه‌کار: ${record.overtimeLabel} (${record.overtimeWage.toPriceString()} تومان)',
+          );
         }
-        report.writeln('مبلغ: ${record.amount.toString().toPriceString()} تومان');
+        report.writeln(
+          'مبلغ: ${record.amount.toString().toPriceString()} تومان',
+        );
         if (record.description.isNotEmpty) {
           report.writeln('توضیحات: ${record.description}');
         }
@@ -838,8 +910,12 @@ class _BalancePageState extends State<BalancePage> {
       'تعداد روزهای کاری: ${currentWorkedDays % 1 == 0 ? currentWorkedDays.toInt() : currentWorkedDays.toStringAsFixed(1)} روز',
     );
     report.writeln('مجموع دستمزد: ${currentTotalEarned.toPriceString()} تومان');
-    report.writeln('مجموع دریافتی: ${currentTotalPayments.toPriceString()} تومان');
-    report.writeln('تراز حساب: ${currentBalance.toPriceString()} تومان ($currentBalanceStatus)');
+    report.writeln(
+      'مجموع دریافتی: ${currentTotalPayments.toPriceString()} تومان',
+    );
+    report.writeln(
+      'تراز حساب: ${currentBalance.toPriceString()} تومان ($currentBalanceStatus)',
+    );
     report.writeln('');
 
     return report.toString();
@@ -879,7 +955,9 @@ class _BalancePageState extends State<BalancePage> {
             '    *   **اضافه‌کار:** ${record.overtimeLabel} (${record.overtimeWage.toPriceString()} تومان)',
           );
         }
-        report.writeln('    *   **مبلغ:** ${record.amount.toString().toPriceString()} تومان');
+        report.writeln(
+          '    *   **مبلغ:** ${record.amount.toString().toPriceString()} تومان',
+        );
         if (record.description.isNotEmpty) {
           report.writeln('    *   **توضیحات:** ${record.description}');
         }
@@ -895,9 +973,15 @@ class _BalancePageState extends State<BalancePage> {
     report.writeln(
       '| تعداد روزهای کاری | ${currentWorkedDays % 1 == 0 ? currentWorkedDays.toInt() : currentWorkedDays.toStringAsFixed(1)} روز |',
     );
-    report.writeln('| مجموع دستمزد     | ${currentTotalEarned.toPriceString()} تومان     |');
-    report.writeln('| مجموع دریافتی    | ${currentTotalPayments.toPriceString()} تومان     |');
-    report.writeln('| **تراز حساب**    | **${currentBalance.toPriceString()} تومان** |');
+    report.writeln(
+      '| مجموع دستمزد     | ${currentTotalEarned.toPriceString()} تومان     |',
+    );
+    report.writeln(
+      '| مجموع دریافتی    | ${currentTotalPayments.toPriceString()} تومان     |',
+    );
+    report.writeln(
+      '| **تراز حساب**    | **${currentBalance.toPriceString()} تومان** |',
+    );
     report.writeln('| وضعیت           | $currentBalanceStatus   |');
     report.writeln('');
 
@@ -920,7 +1004,9 @@ class _BalancePageState extends State<BalancePage> {
     // فونت فارسی (مهم برای نمایش صحیح فارسی در PDF)
     // نیاز به یک فایل فونت .ttf فارسی دارید، مثلاً Vazirmatn.
     // آن را در پوشه assets/fonts/ در پروژه خود قرار دهید و در pubspec.yaml تعریف کنید.
-    final ByteData fontData = await rootBundle.load('assets/fonts/sans.ttf'); // مسیر فونت را اصلاح کنید
+    final ByteData fontData = await rootBundle.load(
+      'assets/fonts/sans.ttf',
+    ); // مسیر فونت را اصلاح کنید
     final pw.Font ttf = pw.Font.ttf(fontData);
     // ویجت‌های PDF (pw.*) با کدهای Flutter/Dart متفاوت هستند.
     pdf.addPage(
@@ -941,7 +1027,11 @@ class _BalancePageState extends State<BalancePage> {
                   pw.Center(
                     child: pw.Text(
                       'گزارش مالی',
-                      style: pw.TextStyle(font: ttf, fontSize: 24, fontWeight: pw.FontWeight.bold),
+                      style: pw.TextStyle(
+                        font: ttf,
+                        fontSize: 24,
+                        fontWeight: pw.FontWeight.bold,
+                      ),
                     ),
                   ),
                   pw.Divider(),
@@ -950,25 +1040,40 @@ class _BalancePageState extends State<BalancePage> {
                   // اطلاعات سربرگ
                   pw.Row(
                     mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-                    children: [pw.Text('تاریخ: $monthFilterText'), pw.Text('کارفرما: $employerFilterName')],
+                    children: [
+                      pw.Text('تاریخ: $monthFilterText'),
+                      pw.Text('کارفرما: $employerFilterName'),
+                    ],
                   ),
                   pw.SizedBox(height: 20),
 
                   // خلاصه کلی (با جدول)
                   pw.Text(
                     'خلاصه کلی:',
-                    style: pw.TextStyle(font: ttf, fontSize: 18, fontWeight: pw.FontWeight.bold),
+                    style: pw.TextStyle(
+                      font: ttf,
+                      fontSize: 18,
+                      fontWeight: pw.FontWeight.bold,
+                    ),
                   ),
                   pw.SizedBox(height: 10),
                   pw.TableHelper.fromTextArray(
                     headers: [
                       pw.Text(
                         'مقدار',
-                        style: pw.TextStyle(font: ttf, fontSize: 16, fontWeight: pw.FontWeight.bold),
+                        style: pw.TextStyle(
+                          font: ttf,
+                          fontSize: 16,
+                          fontWeight: pw.FontWeight.bold,
+                        ),
                       ),
                       pw.Text(
                         'عنوان',
-                        style: pw.TextStyle(font: ttf, fontSize: 16, fontWeight: pw.FontWeight.bold),
+                        style: pw.TextStyle(
+                          font: ttf,
+                          fontSize: 16,
+                          fontWeight: pw.FontWeight.bold,
+                        ),
                       ),
                     ], // Changed order
                     data: <List<dynamic>>[
@@ -977,8 +1082,14 @@ class _BalancePageState extends State<BalancePage> {
                         '${currentWorkedDays % 1 == 0 ? currentWorkedDays.toInt() : currentWorkedDays.toStringAsFixed(1)} روز',
                         'تعداد روزهای کاری',
                       ],
-                      ['${currentTotalEarned.toPriceString()} تومان', 'مجموع دستمزد'],
-                      ['${currentTotalPayments.toPriceString()} تومان', 'مجموع دریافتی'],
+                      [
+                        '${currentTotalEarned.toPriceString()} تومان',
+                        'مجموع دستمزد',
+                      ],
+                      [
+                        '${currentTotalPayments.toPriceString()} تومان',
+                        'مجموع دریافتی',
+                      ],
                       ['${currentBalance.toPriceString()} تومان', 'تراز حساب'],
                       [
                         pw.Text(
@@ -987,13 +1098,17 @@ class _BalancePageState extends State<BalancePage> {
                             font: ttf,
                             fontSize: 16,
                             fontWeight: pw.FontWeight.bold,
-                            color: currentBalanceStatus.contains('بدهکار') ? PdfColors.red : PdfColors.green,
+                            color: currentBalanceStatus.contains('بدهکار')
+                                ? PdfColors.red
+                                : PdfColors.green,
                           ),
                         ),
                         'وضعیت',
                       ],
                     ],
-                    cellAlignment: pw.Alignment.centerRight, // Ensure text is right-aligned
+                    cellAlignment: pw
+                        .Alignment
+                        .centerRight, // Ensure text is right-aligned
                     headerStyle: pw.TextStyle(fontWeight: pw.FontWeight.bold),
                     border: pw.TableBorder.all(width: 0.5),
                   ),
@@ -1002,11 +1117,17 @@ class _BalancePageState extends State<BalancePage> {
                   // جزئیات تراکنش‌ها
                   pw.Text(
                     'جزئیات تراکنش‌ها:',
-                    style: pw.TextStyle(font: ttf, fontSize: 18, fontWeight: pw.FontWeight.bold),
+                    style: pw.TextStyle(
+                      font: ttf,
+                      fontSize: 18,
+                      fontWeight: pw.FontWeight.bold,
+                    ),
                   ),
                   pw.SizedBox(height: 10),
                   if (allRecords.isEmpty)
-                    pw.Text('هیچ کارکرد یا دریافتی در بازه انتخاب شده یافت نشد.')
+                    pw.Text(
+                      'هیچ کارکرد یا دریافتی در بازه انتخاب شده یافت نشد.',
+                    )
                   else
                     ...allRecords.map((record) {
                       return pw.Padding(
@@ -1020,7 +1141,9 @@ class _BalancePageState extends State<BalancePage> {
                               style: pw.TextStyle(
                                 font: ttf,
                                 fontWeight: pw.FontWeight.bold,
-                                color: record.type == 'کارکرد' ? PdfColors.green : PdfColors.blue,
+                                color: record.type == 'کارکرد'
+                                    ? PdfColors.green
+                                    : PdfColors.blue,
                               ),
                             ),
                             // pw.Text('کارفرما: ${record.employerName}'),
@@ -1031,8 +1154,11 @@ class _BalancePageState extends State<BalancePage> {
                                 '${record.hasOvertime ? ' (${record.overtimeWage.toPriceString()} تومان)' : ''}',
                               ),
                             ],
-                            pw.Text('مبلغ: ${record.amount.toString().toPriceString()} تومان'),
-                            if (record.description.isNotEmpty) pw.Text('توضیحات: ${record.description}'),
+                            pw.Text(
+                              'مبلغ: ${record.amount.toString().toPriceString()} تومان',
+                            ),
+                            if (record.description.isNotEmpty)
+                              pw.Text('توضیحات: ${record.description}'),
                             pw.Divider(),
                           ],
                         ),
@@ -1062,8 +1188,16 @@ class _BalancePageState extends State<BalancePage> {
     final result = await SharePlus.instance.share(params);
 
     if (result.status == ShareResultStatus.success) {
-      Get.snackbar('کپی شد', 'گزارش به اشتراک گذاشته شد', snackPosition: SnackPosition.BOTTOM);
-      Get.snackbar('کپی شد', 'گزارش به اشتراک گذاشته شد', snackPosition: SnackPosition.BOTTOM);
+      Get.snackbar(
+        'کپی شد',
+        'گزارش به اشتراک گذاشته شد',
+        snackPosition: SnackPosition.BOTTOM,
+      );
+      Get.snackbar(
+        'کپی شد',
+        'گزارش به اشتراک گذاشته شد',
+        snackPosition: SnackPosition.BOTTOM,
+      );
     }
   }
 }

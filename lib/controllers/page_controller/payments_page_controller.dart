@@ -7,7 +7,9 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:persian_datetime_picker/persian_datetime_picker.dart' as p;
 
+import '../../models/date_range.dart';
 import '../../models/payment.dart';
+import '../../services/report_filter_service.dart';
 import '../employers_controller.dart';
 import '../payments_controller.dart';
 import '../setting_controller.dart';
@@ -37,7 +39,7 @@ class PaymentsPageController extends GetxController {
   final SettingsController _settingController = Get.find<SettingsController>();
 
   final Rxn<int> selectedEmployerId = Rxn<int>();
-  final RxList<p.Jalali> selectedMonths = <p.Jalali>[].obs;
+  final Rx<DateRange> selectedRange = DateRange.currentMonth().obs;
 
   late final TextEditingController amountController;
   late final TextEditingController noteController;
@@ -52,12 +54,12 @@ class PaymentsPageController extends GetxController {
   @override
   void onInit() {
     super.onInit();
-    _setDefaultMonthFilter();
+    selectedRange.value = ReportFilterService.load() ?? DateRange.currentMonth();
     amountController = TextEditingController();
     noteController = TextEditingController();
     ever(_paymentsController.payments, (_) => _updateProcessedSummaries());
     ever(selectedEmployerId, (_) => _updateProcessedSummaries());
-    ever(selectedMonths, (_) => _updateProcessedSummaries());
+    ever(selectedRange, (_) => _updateProcessedSummaries());
 
     _updateProcessedSummaries(); //
   }
@@ -66,7 +68,7 @@ class PaymentsPageController extends GetxController {
   void _updateProcessedSummaries() {
     // مرحله ۱: فیلتر فقط بر اساس تاریخ برای کارت "کل دریافتی‌ها"
     final dateFilteredPayments = _paymentsController.payments
-        .where((e) => _isInSelectedMonths(e.value.jalaliDate))
+        .where((e) => _isInDateRange(e.value.jalaliDate))
         .toList();
 
     // اگر هیچ پرداختی پس از فیلتر تاریخ وجود ندارد، لیست خالی برمی‌گردانیم
@@ -107,23 +109,17 @@ class PaymentsPageController extends GetxController {
     super.onClose();
   }
 
-  void _setDefaultMonthFilter() {
-    final now = p.Jalali.now();
-    selectedMonths.assignAll([p.Jalali(now.year, now.month, 1)]);
-  }
-
   void onEmployerChanged(int? newId) {
     selectedEmployerId.value = newId;
   }
 
-  void onDateFilterChanged(List<p.Jalali> newMonths) {
-    selectedMonths.assignAll(newMonths);
+  void onDateFilterChanged(DateRange newRange) {
+    selectedRange.value = newRange;
+    ReportFilterService.save(newRange);
   }
 
-  bool _isInSelectedMonths(String jalaliDate) {
-    if (selectedMonths.isEmpty) return true;
-    final date = JalaliUtils.parseJalali(jalaliDate);
-    return selectedMonths.any((m) => m.year == date.year && m.month == date.month);
+  bool _isInDateRange(String jalaliDate) {
+    return selectedRange.value.contains(jalaliDate);
   }
 
   List<PaymentSummary> _getEmployerPaymentSummaries(List<MapEntry<dynamic, PaymentModel>> payments) {
@@ -158,7 +154,7 @@ class PaymentsPageController extends GetxController {
     RxList<PaymentSummary>().bindStream(
       _paymentsController.payments.stream.map((_) {
         final dateFilteredPayments = _paymentsController.payments
-            .where((e) => _isInSelectedMonths(e.value.jalaliDate))
+            .where((e) => _isInDateRange(e.value.jalaliDate))
             .toList();
 
         final totalSummary = PaymentSummary(
@@ -188,7 +184,7 @@ class PaymentsPageController extends GetxController {
     if (selectedEmployerId.value == null) return false;
 
     final dateFilteredPayments = _paymentsController.payments
-        .where((e) => _isInSelectedMonths(e.value.jalaliDate))
+        .where((e) => _isInDateRange(e.value.jalaliDate))
         .toList();
 
     final fullyFilteredPayments = dateFilteredPayments
@@ -200,7 +196,7 @@ class PaymentsPageController extends GetxController {
 
   bool get hasNoPayments {
     final dateFilteredPayments = _paymentsController.payments
-        .where((e) => _isInSelectedMonths(e.value.jalaliDate))
+        .where((e) => _isInDateRange(e.value.jalaliDate))
         .toList();
     return dateFilteredPayments.isEmpty;
   }

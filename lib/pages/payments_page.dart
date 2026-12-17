@@ -31,9 +31,9 @@ class PaymentsPage extends StatelessWidget {
               () => SharedFilterBar(
                 employersController: Get.find<EmployersController>(),
                 initialSelectedEmployerId: controller.selectedEmployerId.value,
-                initialSelectedMonths: controller.selectedMonths.toList(),
+                initialRange: controller.selectedRange.value,
                 onEmployerChanged: controller.onEmployerChanged,
-                onDateFilterChanged: controller.onDateFilterChanged,
+                onRangeChanged: controller.onDateFilterChanged,
               ),
             ),
             Expanded(

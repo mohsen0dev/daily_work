@@ -24,7 +24,8 @@ class DayFormPage extends StatefulWidget {
 
 class _DayFormPageState extends State<DayFormPage> {
   final WorkDaysController workDaysController = Get.find<WorkDaysController>();
-  final EmployersController employersController = Get.find<EmployersController>();
+  final EmployersController employersController =
+      Get.find<EmployersController>();
   final SettingsController settingCtrl = Get.find<SettingsController>();
   String? _employerErrorText;
   String? _wageErrorText;
@@ -56,30 +57,38 @@ class _DayFormPageState extends State<DayFormPage> {
       workType = existingWorkDay!.type;
       hasOvertime = existingWorkDay!.hasOvertime;
       if (existingWorkDay!.hasOvertime) {
-        overtimeHoursController.text = _formatHours(existingWorkDay!.overtimeHours ?? 0);
-        overtimeWageController.text = (existingWorkDay!.resolvedOvertimeWage).toPriceString();
+        overtimeHoursController.text = _formatHours(
+          existingWorkDay!.overtimeHours ?? 0,
+        );
+        overtimeWageController.text = (existingWorkDay!.resolvedOvertimeWage)
+            .toPriceString();
         _overtimeWageTouched = existingWorkDay!.overtimeWage != null;
       }
       descriptionController.text = existingWorkDay!.description ?? '';
       final storedShift = existingWorkDay!.wage != null
           ? existingWorkDay!.resolvedShiftWage
           : null;
-      wageTextController.text = (storedShift ?? settings.wageFor(workType)).toPriceString();
+      wageTextController.text = (storedShift ?? settings.wageFor(workType))
+          .toPriceString();
     } else {
       selectedEmployerId = settings.defaultEmployerId;
       final defaultWage = settings.wageFor(workType);
-      wageTextController.text = defaultWage > 0 ? defaultWage.toPriceString() : '';
+      wageTextController.text = defaultWage > 0
+          ? defaultWage.toPriceString()
+          : '';
     }
   }
 
-  String _formatHours(double value) =>
-      value == value.roundToDouble() ? value.toInt().toString() : value.toString();
+  String _formatHours(double value) => value == value.roundToDouble()
+      ? value.toInt().toString()
+      : value.toString();
 
   int _parseNumber(String text) =>
       int.tryParse(text.replaceAll(',', '').replaceAll('٬', '').trim()) ?? 0;
 
   double _parseHours(String text) =>
-      double.tryParse(text.replaceAll(',', '').trim().replaceAll('٫', '.')) ?? 0;
+      double.tryParse(text.replaceAll(',', '').trim().replaceAll('٫', '.')) ??
+      0;
 
   /// وقتی نوع شیفت عوض می‌شود، مبلغ شیفت با نرخ همان شیفت از تنظیمات پر می‌شود.
   void _onWorkTypeChanged(WorkType type) {
@@ -134,7 +143,10 @@ class _DayFormPageState extends State<DayFormPage> {
             backgroundColor: Colors.blue,
             padding: const EdgeInsets.symmetric(vertical: 12),
           ),
-          child: Text(existingWorkDay != null ? 'بروزرسانی' : 'ذخیره', style: const TextStyle(fontSize: 16)),
+          child: Text(
+            existingWorkDay != null ? 'بروزرسانی' : 'ذخیره',
+            style: const TextStyle(fontSize: 16),
+          ),
         ),
       ),
       floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,
@@ -150,12 +162,17 @@ class _DayFormPageState extends State<DayFormPage> {
               builder: (context, value, child) {
                 return Opacity(
                   opacity: value,
-                  child: Transform.translate(offset: Offset(0, (1 - value) * 30), child: child),
+                  child: Transform.translate(
+                    offset: Offset(0, (1 - value) * 30),
+                    child: child,
+                  ),
                 );
               },
               child: Card(
                 elevation: 5,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
                 child: Padding(
                   padding: const EdgeInsets.all(16),
                   child: Column(
@@ -165,7 +182,13 @@ class _DayFormPageState extends State<DayFormPage> {
                         children: [
                           Icon(Icons.work, color: Colors.blue, size: 24),
                           SizedBox(width: 8),
-                          Text('وضعیت کار', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                          Text(
+                            'وضعیت کار',
+                            style: TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
                         ],
                       ),
                       const SizedBox(height: 16),
@@ -199,12 +222,17 @@ class _DayFormPageState extends State<DayFormPage> {
                           builder: (context, value, child) {
                             return Opacity(
                               opacity: value,
-                              child: Transform.translate(offset: Offset(0, (1 - value) * 30), child: child),
+                              child: Transform.translate(
+                                offset: Offset(0, (1 - value) * 30),
+                                child: child,
+                              ),
                             );
                           },
                           child: Card(
                             elevation: 5,
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
                             child: Padding(
                               padding: const EdgeInsets.all(16),
                               child: Column(
@@ -212,9 +240,18 @@ class _DayFormPageState extends State<DayFormPage> {
                                 children: [
                                   const Row(
                                     children: [
-                                      Icon(Icons.person_search, color: Colors.blue, size: 22),
+                                      Icon(
+                                        Icons.person_search,
+                                        color: Colors.blue,
+                                        size: 22,
+                                      ),
                                       SizedBox(width: 8),
-                                      Text('انتخاب کارفرما', style: TextStyle(fontWeight: FontWeight.bold)),
+                                      Text(
+                                        'انتخاب کارفرما',
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                      ),
                                     ],
                                   ),
                                   const SizedBox(height: 8),
@@ -227,7 +264,9 @@ class _DayFormPageState extends State<DayFormPage> {
                                       errorText: _employerErrorText,
                                     ),
                                     hint: const Text('کارفرما را انتخاب کنید'),
-                                    items: employersController.employers.map((entry) {
+                                    items: employersController.employers.map((
+                                      entry,
+                                    ) {
                                       return DropdownMenuItem<int?>(
                                         value: entry.key,
                                         child: Text(entry.value.name),
@@ -245,9 +284,18 @@ class _DayFormPageState extends State<DayFormPage> {
                                   const SizedBox(height: 16),
                                   const Row(
                                     children: [
-                                      Icon(Icons.schedule, color: Colors.purple, size: 22),
+                                      Icon(
+                                        Icons.schedule,
+                                        color: Colors.purple,
+                                        size: 22,
+                                      ),
                                       SizedBox(width: 8),
-                                      Text('نوع شیفت', style: TextStyle(fontWeight: FontWeight.bold)),
+                                      Text(
+                                        'نوع شیفت',
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                      ),
                                     ],
                                   ),
                                   const SizedBox(height: 10),
@@ -259,16 +307,26 @@ class _DayFormPageState extends State<DayFormPage> {
                                   const SizedBox(height: 16),
                                   const Row(
                                     children: [
-                                      Icon(Icons.attach_money, color: Colors.green, size: 22),
+                                      Icon(
+                                        Icons.attach_money,
+                                        color: Colors.green,
+                                        size: 22,
+                                      ),
                                       SizedBox(width: 8),
-                                      Text('مبلغ دستمزد *', style: TextStyle(fontWeight: FontWeight.bold)),
+                                      Text(
+                                        'مبلغ دستمزد *',
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                      ),
                                     ],
                                   ),
                                   const SizedBox(height: 8),
                                   TextField(
                                     controller: wageTextController,
                                     decoration: InputDecoration(
-                                      labelText: 'مبلغ دستمزد ${workType.label} (تومان)',
+                                      labelText:
+                                          'مبلغ دستمزد ${workType.label} (تومان)',
                                       border: const OutlineInputBorder(),
                                       errorText: _wageErrorText,
                                     ),
@@ -279,7 +337,8 @@ class _DayFormPageState extends State<DayFormPage> {
                                     ],
                                     onChanged: (value) {
                                       // با هر تغییر، سعی کن خطا را پاک کنی (اعتبارسنجی اصلی در ذخیره است)
-                                      if (value.isNotEmpty && _wageErrorText != null) {
+                                      if (value.isNotEmpty &&
+                                          _wageErrorText != null) {
                                         setState(() {
                                           _wageErrorText = null;
                                         });
@@ -297,7 +356,10 @@ class _DayFormPageState extends State<DayFormPage> {
                                       'نرخ ساعتی: ${settings.resolvedOvertimeHourlyRate.toPriceString()} تومان',
                                       style: const TextStyle(fontSize: 12),
                                     ),
-                                    secondary: const Icon(Icons.add_alarm, color: Colors.orange),
+                                    secondary: const Icon(
+                                      Icons.add_alarm,
+                                      color: Colors.orange,
+                                    ),
                                     value: hasOvertime,
                                     activeThumbColor: Colors.orange,
                                     onChanged: (value) {
@@ -305,7 +367,10 @@ class _DayFormPageState extends State<DayFormPage> {
                                         hasOvertime = value;
                                         _overtimeHoursErrorText = null;
                                         _overtimeWageErrorText = null;
-                                        if (value && overtimeHoursController.text.isEmpty) {
+                                        if (value &&
+                                            overtimeHoursController
+                                                .text
+                                                .isEmpty) {
                                           overtimeHoursController.text = '1';
                                           _overtimeWageTouched = false;
                                         }
@@ -320,34 +385,52 @@ class _DayFormPageState extends State<DayFormPage> {
                                     curve: Curves.easeInOut,
                                     child: hasOvertime
                                         ? Padding(
-                                            padding: const EdgeInsets.only(top: 8),
+                                            padding: const EdgeInsets.only(
+                                              top: 8,
+                                            ),
                                             child: Column(
                                               children: [
                                                 TextField(
-                                                  controller: overtimeHoursController,
+                                                  controller:
+                                                      overtimeHoursController,
                                                   decoration: InputDecoration(
                                                     labelText: 'ساعت اضافه‌کار',
-                                                    helperText: 'مبلغ اضافه‌کار خودکار = ساعت × نرخ ساعتی',
-                                                    border: const OutlineInputBorder(),
-                                                    errorText: _overtimeHoursErrorText,
+                                                    helperText:
+                                                        'مبلغ اضافه‌کار خودکار = ساعت × نرخ ساعتی',
+                                                    border:
+                                                        const OutlineInputBorder(),
+                                                    errorText:
+                                                        _overtimeHoursErrorText,
                                                   ),
-                                                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                                                  onChanged: _onOvertimeHoursChanged,
+                                                  keyboardType:
+                                                      const TextInputType.numberWithOptions(
+                                                        decimal: true,
+                                                      ),
+                                                  onChanged:
+                                                      _onOvertimeHoursChanged,
                                                 ),
                                                 const SizedBox(height: 12),
                                                 TextField(
-                                                  controller: overtimeWageController,
+                                                  controller:
+                                                      overtimeWageController,
                                                   decoration: InputDecoration(
-                                                    labelText: 'مبلغ اضافه‌کار (تومان)',
-                                                    border: const OutlineInputBorder(),
-                                                    errorText: _overtimeWageErrorText,
+                                                    labelText:
+                                                        'مبلغ اضافه‌کار (تومان)',
+                                                    border:
+                                                        const OutlineInputBorder(),
+                                                    errorText:
+                                                        _overtimeWageErrorText,
                                                   ),
-                                                  keyboardType: TextInputType.number,
-                                                  inputFormatters: [ThousandSeparatorInputFormatter()],
+                                                  keyboardType:
+                                                      TextInputType.number,
+                                                  inputFormatters: [
+                                                    ThousandSeparatorInputFormatter(),
+                                                  ],
                                                   onChanged: (value) {
                                                     _overtimeWageTouched = true;
                                                     setState(() {
-                                                      _overtimeWageErrorText = null;
+                                                      _overtimeWageErrorText =
+                                                          null;
                                                     });
                                                   },
                                                 ),
@@ -380,7 +463,13 @@ class _DayFormPageState extends State<DayFormPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('توضیحات', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                    const Text(
+                      'توضیحات',
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
                     const SizedBox(height: 16),
                     TextField(
                       controller: descriptionController,
@@ -464,8 +553,12 @@ class _DayFormPageState extends State<DayFormPage> {
 
     // 3. اعتبارسنجی اضافه‌کار
     final double overtimeHours = _parseHours(overtimeHoursController.text);
-    final String overtimeWageInput = overtimeWageController.text.replaceAll(',', '').trim();
-    final int? overtimeWageValue = overtimeWageInput.isEmpty ? null : int.tryParse(overtimeWageInput);
+    final String overtimeWageInput = overtimeWageController.text
+        .replaceAll(',', '')
+        .trim();
+    final int? overtimeWageValue = overtimeWageInput.isEmpty
+        ? null
+        : int.tryParse(overtimeWageInput);
 
     if (worked && hasOvertime) {
       if (overtimeHours <= 0) {
@@ -498,7 +591,9 @@ class _DayFormPageState extends State<DayFormPage> {
     );
     final workDay = WorkDayModel(
       jalaliDate: jalaliDate,
-      employerId: worked ? selectedEmployerId : null, // اگر کار نکرده، کارفرما مهم نیست
+      employerId: worked
+          ? selectedEmployerId
+          : null, // اگر کار نکرده، کارفرما مهم نیست
       worked: worked,
       hours: worked ? settings.hoursFor(workType) : 0,
       workType: workType.key,
@@ -506,7 +601,9 @@ class _DayFormPageState extends State<DayFormPage> {
       overtimeWage: worked && hasOvertime ? breakdown.overtimeWage : null,
       shiftWage: worked ? breakdown.shiftWage : null,
       wage: worked ? breakdown.total : null,
-      description: descriptionController.text.trim().isEmpty ? null : descriptionController.text.trim(),
+      description: descriptionController.text.trim().isEmpty
+          ? null
+          : descriptionController.text.trim(),
     );
     workDaysController.upsertDay(workDay);
     Get.back();
@@ -517,9 +614,14 @@ class _DayFormPageState extends State<DayFormPage> {
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('تأیید حذف'),
-        content: const Text('آیا مطمئن هستید که می‌خواهید اطلاعات این روز را حذف کنید؟'),
+        content: const Text(
+          'آیا مطمئن هستید که می‌خواهید اطلاعات این روز را حذف کنید؟',
+        ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('لغو')),
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('لغو'),
+          ),
           ElevatedButton(
             onPressed: () {
               workDaysController.deleteByJalali(widget.selectedDate);
@@ -549,7 +651,7 @@ class _ShiftTypeSelector extends StatelessWidget {
 
   IconData _iconFor(WorkType type) => switch (type) {
     WorkType.full => Icons.wb_sunny_outlined,
-    WorkType.half => Icons.brightness_4_outlined,
+    WorkType.half => Icons.brightness_6_outlined,
     WorkType.night => Icons.dark_mode_outlined,
   };
 
@@ -611,7 +713,9 @@ class _WagePreviewCard extends StatelessWidget {
       color: theme.colorScheme.surfaceContainerHighest,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(14),
-        side: BorderSide(color: theme.colorScheme.primary.withValues(alpha: 0.35)),
+        side: BorderSide(
+          color: theme.colorScheme.primary.withValues(alpha: 0.35),
+        ),
       ),
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -622,7 +726,10 @@ class _WagePreviewCard extends StatelessWidget {
               children: [
                 Icon(Icons.receipt_long, color: Colors.blue, size: 22),
                 SizedBox(width: 8),
-                Text('پیش‌نمایش دستمزد', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                Text(
+                  'پیش‌نمایش دستمزد',
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                ),
               ],
             ),
             const SizedBox(height: 10),
@@ -640,8 +747,9 @@ class _WagePreviewCard extends StatelessWidget {
     );
   }
 
-  String _hoursText(double hours) =>
-      hours == hours.roundToDouble() ? hours.toInt().toString() : hours.toString();
+  String _hoursText(double hours) => hours == hours.roundToDouble()
+      ? hours.toInt().toString()
+      : hours.toString();
 
   Widget _row(
     ThemeData theme, {
@@ -650,7 +758,10 @@ class _WagePreviewCard extends StatelessWidget {
     bool highlight = false,
   }) {
     final style = highlight
-        ? theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold, color: theme.colorScheme.primary)
+        ? theme.textTheme.titleMedium?.copyWith(
+            fontWeight: FontWeight.bold,
+            color: theme.colorScheme.primary,
+          )
         : theme.textTheme.bodyMedium;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),

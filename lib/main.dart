@@ -5,6 +5,7 @@ import 'package:daily_work/controllers/workdays_controller.dart';
 import 'package:daily_work/pages/about_page.dart';
 import 'package:daily_work/services/backup_restore_service.dart';
 import 'package:daily_work/services/permission_service.dart';
+import 'package:daily_work/services/report_filter_service.dart';
 import 'package:daily_work/utils/back_button_handler.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
@@ -38,6 +39,7 @@ Future<void> main() async {
   await Hive.openBox<WorkDayModel>('workdays');
   await Hive.openBox<PaymentModel>('payments');
   await Hive.openBox<SettingsModel>('settings');
+  await ReportFilterService.init();
 
   Get.put<SettingsController>(
     SettingsController(), // Pass the opened box
@@ -144,8 +146,9 @@ class _MainNavigationPageState extends State<MainNavigationPage> {
 
   final List<Widget> _pages = [
     const CalendarPage(),
-    const EmployersPage(),
     const PaymentsPage(),
+    const EmployersPage(),
+
     const BalancePage(),
     const ChartsPage(),
   ];
@@ -244,8 +247,8 @@ class _MainNavigationPageState extends State<MainNavigationPage> {
                   mainAxisAlignment: MainAxisAlignment.spaceAround,
                   children: [
                     _buildNavItem(0, Icons.calendar_month, 'تقویم'),
-                    _buildNavItem(1, Icons.business, 'کارفرما'),
-                    _buildNavItem(2, Icons.payments, 'دریافتی‌'),
+                    _buildNavItem(1, Icons.payments, 'دریافتی‌'),
+                    _buildNavItem(2, Icons.business, 'کارفرما'),
                     _buildNavItem(
                       3,
                       Icons.account_balance_wallet,
