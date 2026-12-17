@@ -33,6 +33,9 @@ class _CalendarPageState extends State<CalendarPage> {
   /// روز انتخاب شده توسط کاربر در ماه فعلی.
   final RxInt _selectedDay = Jalali.now().day.obs;
 
+  /// جهت انیمیشن جابه‌جایی ماه: 1 = ماه بعد (ورود از چپ)، -1 = ماه قبل (ورود از راست).
+  int _slideDir = 1;
+
   // تابعی برای بارگذاری مجدد داده‌ها و بازسازی UI
   void _refreshCalendarData() {
     setState(() {
@@ -69,20 +72,20 @@ class _CalendarPageState extends State<CalendarPage> {
             icon: const Icon(Icons.chevron_left),
             onPressed: () {
               setState(() {
+                _slideDir = -1; // ماه قبل: محتوا از سمت راست وارد شود
                 _focusedJalali = _focusedJalali.addMonths(-1);
                 _selectedDay.value = 1; // تنظیم روز به اول ماه هنگام تغییر ماه
               });
-              _refreshCalendarData(); // فراخوانی برای به‌روزرسانی داده‌ها
             },
           ),
           IconButton(
             icon: const Icon(Icons.chevron_right),
             onPressed: () {
               setState(() {
+                _slideDir = 1; // ماه بعد: محتوا از سمت چپ وارد شود
                 _focusedJalali = _focusedJalali.addMonths(1);
                 _selectedDay.value = 1; // تنظیم روز به اول ماه هنگام تغییر ماه
               });
-              _refreshCalendarData(); // فراخوانی برای به‌روزرسانی داده‌ها
             },
           ),
           // دکمه تنظیمات
@@ -214,83 +217,104 @@ class _CalendarPageState extends State<CalendarPage> {
             child: Container(
               constraints: const BoxConstraints(maxWidth: 520),
               padding: const EdgeInsets.all(8.0),
-              child: Column(
-                children: [
-                  _weekdayHeader(),
-                  const SizedBox(height: 8), // استفاده از const
-                  GridView.count(
-                    physics: const NeverScrollableScrollPhysics(),
-                    crossAxisCount: 7,
-                    shrinkWrap: true,
-                    children: dayWidgets,
+              child: ClipRect(
+                child: TweenAnimationBuilder<double>(
+                  key: ValueKey(
+                    'calendar-${_focusedJalali.year}-${_focusedJalali.month}',
                   ),
-                  const SizedBox(height: 18),
-                  Container(
-                    padding: const EdgeInsetsDirectional.symmetric(
-                      vertical: 12,
-                      horizontal: 18,
+                  tween: Tween<double>(begin: 0, end: 1),
+                  duration: MediaQuery.of(context).disableAnimations
+                      ? Duration.zero
+                      : const Duration(milliseconds: 380),
+                  curve: Curves.easeOutCubic,
+                  builder: (context, t, child) {
+                    // کل محتوای تقویم مثل یک صفحه از بیرون کادر وارد می‌شود:
+                    // ماه بعد از چپ، ماه قبل از راست (با عرض کامل محتوا).
+                    final dx = (1 - t) * (_slideDir > 0 ? -1.0 : 1.0);
+                    return FractionalTranslation(
+                      translation: Offset(dx, 0),
+                      child: child,
+                    );
+                  },
+                  child: Column(
+                  children: [
+                    _weekdayHeader(),
+                    const SizedBox(height: 8), // استفاده از const
+                    GridView.count(
+                      physics: const NeverScrollableScrollPhysics(),
+                      crossAxisCount: 7,
+                      shrinkWrap: true,
+                      children: dayWidgets,
                     ),
-                    decoration: BoxDecoration(
-                      color: Theme.of(context).brightness == Brightness.dark
-                          ? WorkCalendarColors.darkSurface
-                          : WorkCalendarColors.lightSurface,
-                      border: Border.all(
-                        color: Theme.of(context).brightness == Brightness.dark
-                            ? WorkCalendarColors.darkAssetBorder
-                            : WorkCalendarColors.lightAssetBorder,
+                    const SizedBox(height: 18),
+                    Container(
+                      padding: const EdgeInsetsDirectional.symmetric(
+                        vertical: 12,
+                        horizontal: 18,
                       ),
-                      borderRadius: BorderRadius.circular(14),
+                      decoration: BoxDecoration(
+                        color: Theme.of(context).brightness == Brightness.dark
+                            ? WorkCalendarColors.darkSurface
+                            : WorkCalendarColors.lightSurface,
+                        border: Border.all(
+                          color: Theme.of(context).brightness == Brightness.dark
+                              ? WorkCalendarColors.darkAssetBorder
+                              : WorkCalendarColors.lightAssetBorder,
+                        ),
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          _SummaryTable(
+                            headers: const [
+                              'روزکار',
+                              'نیم‌روز',
+                              'شب‌کار',
+                              'اضافه‌کاری',
+                            ],
+                            values: [
+                              '$fullDays',
+                              '$halfDays',
+                              '$nightDays',
+                              '${overtimeHours % 1 == 0 ? overtimeHours.toInt() : overtimeHours.toStringAsFixed(1)} ساعت',
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            'مجموع روزهای کارکرد: $formattedWorkedDays روز',
+                            style: const TextStyle(fontSize: 12),
+                          ),
+                          const SizedBox(height: 10),
+                          _SummaryTable(
+                            headers: const [
+                              'مجموع دستمزد',
+                              'مجموع دریافتی',
+                              'مانده حساب',
+                            ],
+                            values: [
+                              formattedWage,
+                              formattedPayments,
+                              monthBalance > 0
+                                  ? '+${monthBalance.toPriceString()}'
+                                  : monthBalance < 0
+                                  ? '-${(-monthBalance).toPriceString()}'
+                                  : '0',
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          BalanceNote(
+                            wage: totalWageForMonth,
+                            paid: totalPaymentsForMonth,
+                          ),
+                        ],
+                      ),
                     ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        _SummaryTable(
-                          headers: const [
-                            'روزکار',
-                            'نیم‌روز',
-                            'شب‌کار',
-                            'اضافه‌کاری',
-                          ],
-                          values: [
-                            '$fullDays',
-                            '$halfDays',
-                            '$nightDays',
-                            '${overtimeHours % 1 == 0 ? overtimeHours.toInt() : overtimeHours.toStringAsFixed(1)} ساعت',
-                          ],
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          'مجموع روزهای کارکرد: $formattedWorkedDays روز',
-                          style: const TextStyle(fontSize: 12),
-                        ),
-                        const SizedBox(height: 10),
-                        _SummaryTable(
-                          headers: const [
-                            'مجموع دستمزد',
-                            'مجموع دریافتی',
-                            'مانده حساب',
-                          ],
-                          values: [
-                            formattedWage,
-                            formattedPayments,
-                            monthBalance > 0
-                                ? '+${monthBalance.toPriceString()}'
-                                : monthBalance < 0
-                                ? '-${(-monthBalance).toPriceString()}'
-                                : '0',
-                          ],
-                        ),
-                        const SizedBox(height: 6),
-                        BalanceNote(
-                          wage: totalWageForMonth,
-                          paid: totalPaymentsForMonth,
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  const _CalendarLegend(),
-                ],
+                    const SizedBox(height: 14),
+                    const _CalendarLegend(),
+                  ],
+                ),
+                ),
               ),
             ),
           );
@@ -325,33 +349,6 @@ class _CalendarPageState extends State<CalendarPage> {
         Text('پ', style: weekdayStyle),
         const Text('ج', style: fridayStyle),
       ],
-    );
-  }
-}
-
-/// ویجت نمایش دهنده خلاصه‌ای از آمار ماهانه (مثلاً تعداد روزهای کاری، دستمزد
-class NoteWorks extends StatelessWidget {
-  const NoteWorks({
-    super.key,
-    required this.title,
-    required this.value,
-    this.numberic = false,
-    this.unit,
-  });
-
-  final String title;
-  final String value;
-  final bool numberic;
-
-  /// واحد دلخواه؛ اگر null باشد «تومان» یا «روز» بر اساس [numberic] انتخاب می‌شود.
-  final String? unit;
-
-  @override
-  Widget build(BuildContext context) {
-    String endText = unit ?? (numberic ? 'تومان' : 'روز');
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4.0),
-      child: Text('$title: $value $endText'),
     );
   }
 }

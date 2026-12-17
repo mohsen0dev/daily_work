@@ -27,7 +27,7 @@ android {
         applicationId = "com.gmail.farajiMohsen.daily_work"
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
-        targetSdk = flutter.targetSdkVersion
+        targetSdk = "34"
         versionCode = flutter.versionCode
         versionName = flutter.versionName
     }
@@ -38,28 +38,28 @@ android {
 //            ndk {
 //                abiFilters += listOf("armeabi-v7a")
 //            }
-            versionCode = 1021
+            versionCode = 1031
         }
         create("arm64") {
             dimension = "abi"
 //            ndk {
 //                abiFilters += listOf("arm64-v8a")
 //            }
-            versionCode = 1022
+            versionCode = 1032
         }
         create("x86_64") {
             dimension = "abi"
 //            ndk {
 //                abiFilters += listOf("x86_64")
 //            }
-            versionCode = 1023
+            versionCode = 1033
         }
         create("universal") {
             dimension = "abi"
 //            ndk {
 //                abiFilters += listOf("armeabi-v7a", "arm64-v8a", "x86_64")
 //            }
-            versionCode = 1024
+            versionCode = 1034
         }
     }
 
