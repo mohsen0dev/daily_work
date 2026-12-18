@@ -1,0 +1,20 @@
+{
+  "kind": "webpage_snapshot",
+  "url": "https://github.com/search?q=%22Unexpected+lock+protocol+found+in+lock+file%22&type=issues",
+  "final_url": "https://github.com/search?q=%22Unexpected+lock+protocol+found+in+lock+file%22&type=issues",
+  "status": 200,
+  "read_status": "blocked",
+  "content_type": "text/html; charset=utf-8",
+  "fetched_at": "2026-12-18T11:21:05.426472+00:00",
+  "title": "Issue search results · GitHub",
+  "description": "GitHub is where people build software. More than 225 million people use GitHub to discover, fork, and contribute to over 800 million projects.",
+  "site_name": "GitHub",
+  "published_at": null,
+  "source_type": "source_repo",
+  "text": "",
+  "quote_candidates": [],
+  "word_count": 0,
+  "truncated": false,
+  "blocked": true,
+  "source": "direct_http"
+}

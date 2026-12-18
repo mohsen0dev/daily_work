@@ -1,0 +1,20 @@
+{
+  "kind": "webpage_snapshot",
+  "url": "https://github.com/gradle/gradle/issues/23000",
+  "final_url": "https://github.com/gradle/gradle/pull/23000",
+  "status": 200,
+  "read_status": "blocked",
+  "content_type": "text/html; charset=utf-8",
+  "fetched_at": "2026-12-18T11:21:07.022357400+00:00",
+  "title": "Lazily Create Decompression Cache by tresat · Pull Request #23000 · gradle/gradle · GitHub",
+  "description": "Adaptable, fast automation for all. Contribute to gradle/gradle development by creating an account on GitHub.",
+  "site_name": "GitHub",
+  "published_at": null,
+  "source_type": "source_repo",
+  "text": "",
+  "quote_candidates": [],
+  "word_count": 0,
+  "truncated": false,
+  "blocked": true,
+  "source": "direct_http"
+}
